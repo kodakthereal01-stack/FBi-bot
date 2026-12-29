@@ -28,10 +28,97 @@ def files(embeds):
     """The uploads these embeds point at. Call once per message: a File can only be sent once."""
     names = []
     for e in embeds:
-        for link in (e.image.url, e.thumbnail.url):
+        for link in (getattr(e, "banner", ""), e.image.url, e.thumbnail.url):
             if link and link.startswith("attachment://") and link[13:] not in names:
                 names.append(link[13:])
     return [discord.File(os.path.join(FOLDER, n), filename=n) for n in names]
+
+
+class Card(discord.Embed):
+    """An embed that may carry a picture above its text.
+
+    Embeds can only show pictures under the text, so such messages are sent as Discord "components" instead:
+    one box with the picture on top, then the text and the buttons.
+    """
+    banner = ""
+
+
+def texts(e):
+    """The written parts of an embed, as one block of markdown."""
+    parts = [f"### {e.title}" if e.title else "", e.description or ""]
+    parts += [f"**{f.name}**\n{f.value}" for f in e.fields]
+    if e.footer.text:
+        parts.append(f"-# {e.footer.text}")
+    return "\n".join(p for p in parts if p)
+
+
+def box(e):
+    out = discord.ui.Container(accent_colour=e.colour)
+    if getattr(e, "banner", ""):
+        out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(e.banner)))
+    text = texts(e)
+    if e.thumbnail.url and text:
+        out.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(e.thumbnail.url)))
+    elif text:
+        out.add_item(discord.ui.TextDisplay(text))
+    for link in (e.image.url, None if text else e.thumbnail.url):
+        if link:
+            out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(link)))
+    return out
+
+
+class Layout(discord.ui.LayoutView):
+    def __init__(self, content, embeds, view=None):
+        super().__init__(timeout=view.timeout if view else None)
+        self.source = view
+        if content:
+            self.add_item(discord.ui.TextDisplay(content))
+        boxes = [box(e) for e in embeds]
+        for b in boxes:
+            self.add_item(b)
+        # buttons and dropdowns go at the bottom of the last box
+        rows, width, last = [], 5, None
+        for item in sorted(view.children if view else [], key=lambda x: 9 if x.row is None else x.row):
+            size = item.width
+            if not rows or width + size > 5 or (item.row is not None and item.row != last):
+                rows.append(discord.ui.ActionRow())
+                width = 0
+            rows[-1].add_item(item)
+            width, last = width + size, item.row
+        for row in rows:
+            (boxes[-1] if boxes else self).add_item(row)
+
+    async def interaction_check(self, i):
+        return await self.source.interaction_check(i) if self.source else True
+
+
+def message(embeds, view=None, content=None, v2=False):
+    """Keyword arguments for sending a message."""
+    pictured = any(getattr(e, "banner", "") for e in embeds)
+    length = len(content or "") + sum(len(texts(e)) for e in embeds)
+    if (pictured and length <= 3900) or v2:  # components allow less text than embeds
+        return {"view": Layout((content or "")[:2000] or None, embeds, view), "files": files(embeds)}
+    if pictured:  # too long for one box: the picture gets an embed of its own
+        embeds = [x for e in embeds for x in
+                  ([discord.Embed(color=e.colour).set_image(url=e.banner), e] if getattr(e, "banner", "") else [e])]
+    out = {"embeds": embeds, "files": files(embeds)}
+    if content:
+        out["content"] = content
+    if view:
+        out["view"] = view
+    return out
+
+
+def update(old, embeds, view=None, content=None):
+    """Keyword arguments for editing a message. A components message can never go back to embeds."""
+    new = message(embeds, view, content, v2=old.flags.components_v2)
+    out = {"attachments": new["files"], "view": new.get("view")}
+    if isinstance(new.get("view"), Layout):
+        return {**out, "content": None, "embeds": []}
+    out["embeds"] = new["embeds"]
+    if content is not None:
+        out["content"] = content
+    return out
 
 
 def restore(embeds):

@@ -73,7 +73,8 @@ class ExtraSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"extrasel
 
     async def callback(self, i):
         await use(i, self.nr, int(self.item.values[0]))
-        if not i.message.flags.ephemeral:
+        # put the dropdown back to "Choose..." (a components message would need rebuilding, so it is left)
+        if not i.message.flags.ephemeral and not i.message.flags.components_v2:
             await i.message.edit(view=self.view)
 
 
@@ -131,8 +132,7 @@ class Builder(discord.ui.View):
 
     async def refresh(self, i):
         out = self.preview(i.guild_id)
-        await pics.edit(i, content=self.summary(), embeds=out, attachments=pics.files(out), view=self,
-                        allowed_mentions=core.NO_PINGS)
+        await pics.edit(i, **pics.update(i.message, out, self, self.summary()), allowed_mentions=core.NO_PINGS)
 
     @discord.ui.select(cls=discord.ui.ChannelSelect, channel_types=[discord.ChannelType.text],
                        placeholder="Send to a channel...", row=0)
@@ -214,13 +214,13 @@ class Builder(discord.ui.View):
         if not target or not (content or out):
             return await i.response.send_message("Choose where to send it and write something first.", ephemeral=True)
         await i.response.defer(ephemeral=True)
-        extra, nr = {}, None
+        view, nr = None, None
         if self.items:
             nr = core.db_write("INSERT INTO store VALUES(?,?,?)", i.guild_id, f"extra:{i.id}",
                                core.json.dumps({"items": self.items})).lastrowid
-            extra["view"] = extras_view(nr, self.items, self.mode)
+            view = extras_view(nr, self.items, self.mode)
         try:
-            await target.send(content, embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS, **extra)
+            await target.send(**pics.message(out, view, content), allowed_mentions=core.NO_PINGS)
         except discord.HTTPException:
             if nr:
                 core.db_write("DELETE FROM store WHERE rowid=?", nr)
