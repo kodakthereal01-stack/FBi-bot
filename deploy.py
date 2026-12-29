@@ -4,6 +4,7 @@ from discord import app_commands
 
 import core
 import designs
+import pics
 from tickets import AdminView
 
 DEFAULT = {"ping": None}
@@ -41,7 +42,8 @@ async def announce(channel, guild, key, people=(), **values):
     content = " ".join(mentions)
     if len(content) > 2000:
         content = content[:2000].rsplit(" ", 1)[0]
-    await channel.send(content or None, embeds=designs.render(guild.id, key, **values),
+    out = designs.render(guild.id, key, **values)
+    await channel.send(content or None, embeds=out, files=pics.files(out),
                        allowed_mentions=discord.AllowedMentions(users=True, roles=[role] if role else False,
                                                                 everyone=False))
 
@@ -56,7 +58,9 @@ async def attend(i, nr, yes):
         core.db_write("INSERT OR IGNORE INTO voters VALUES(?,?)", nr, i.user.id)
     else:
         core.db_write("DELETE FROM voters WHERE vote=? AND user=?", nr, i.user.id)
-    await i.response.edit_message(embeds=vote_embeds(i.guild_id, v), view=designs.controls(i.guild_id, "deploy_vote", nr))
+    out = vote_embeds(i.guild_id, v)
+    await i.response.edit_message(embeds=out, attachments=pics.files(out),
+                                  view=designs.controls(i.guild_id, "deploy_vote", nr))
 
 
 async def close(i, nr, status):
@@ -105,7 +109,8 @@ async def vote(i: discord.Interaction, votes_needed: app_commands.Range[int, 1, 
     nr = core.db_write("INSERT INTO votes(guild,host,needed,info) VALUES(?,?,?,?)",
                        i.guild_id, i.user.id, votes_needed, info).lastrowid
     role = i.guild.get_role(core.get_data(i.guild_id, "deploy", DEFAULT)["ping"] or 0)
-    await i.response.send_message(role.mention if role else None, embeds=vote_embeds(i.guild_id, find(i.guild_id, nr)),
+    out = vote_embeds(i.guild_id, find(i.guild_id, nr))
+    await i.response.send_message(role.mention if role else None, embeds=out, files=pics.files(out),
                                   view=designs.controls(i.guild_id, "deploy_vote", nr),
                                   allowed_mentions=discord.AllowedMentions(roles=[role] if role else False,
                                                                            users=False, everyone=False))
@@ -122,7 +127,8 @@ async def start(i: discord.Interaction, info: app_commands.Range[str, 1, 1000] =
 @core.access("deployments", True)
 async def end(i: discord.Interaction, info: app_commands.Range[str, 1, 1000] = ""):
     await i.response.send_message("Announcing the end.", ephemeral=True)
-    await i.channel.send(embeds=designs.render(i.guild_id, "deploy_end", host=i.user.mention, info=info),
+    out = designs.render(i.guild_id, "deploy_end", host=i.user.mention, info=info)
+    await i.channel.send(embeds=out, files=pics.files(out),
                          allowed_mentions=core.NO_PINGS)
 
 

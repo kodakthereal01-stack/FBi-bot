@@ -4,6 +4,7 @@ from discord import app_commands
 
 import core
 import designs
+import pics
 from tickets import STYLES, TextModal
 
 DANGEROUS = discord.Permissions(administrator=True, manage_guild=True, manage_roles=True, manage_channels=True,
@@ -129,8 +130,9 @@ class Builder(discord.ui.View):
         return designs.embeds(guild, d) if any(d[k] for k in ("title", "text", "banner", "image", "thumbnail")) else []
 
     async def refresh(self, i):
-        await i.response.edit_message(content=self.summary(), embeds=self.preview(i.guild_id), view=self,
-                                      allowed_mentions=core.NO_PINGS)
+        out = self.preview(i.guild_id)
+        await pics.edit(i, content=self.summary(), embeds=out, attachments=pics.files(out), view=self,
+                        allowed_mentions=core.NO_PINGS)
 
     @discord.ui.select(cls=discord.ui.ChannelSelect, channel_types=[discord.ChannelType.text],
                        placeholder="Send to a channel...", row=0)
@@ -163,7 +165,10 @@ class Builder(discord.ui.View):
 
     @discord.ui.button(label="Pictures", emoji="🖼️", row=2)
     async def pictures(self, i, button):
-        await self.form(i, "Pictures", designs.picture_fields(self.design), self.design.update)
+        async def done(i, changed):
+            self.design.update(changed)
+            await self.refresh(i)
+        await i.response.send_modal(pics.Upload(("banner", "image", "thumbnail"), self.design, done))
 
     @discord.ui.button(label="Add button/option", emoji="➕", row=3)
     async def add(self, i, button):
@@ -210,7 +215,7 @@ class Builder(discord.ui.View):
                                core.json.dumps({"items": self.items})).lastrowid
             extra["view"] = extras_view(nr, self.items, self.mode)
         try:
-            await target.send(content, embeds=out, allowed_mentions=core.NO_PINGS, **extra)
+            await target.send(content, embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS, **extra)
         except discord.HTTPException:
             if nr:
                 core.db_write("DELETE FROM store WHERE rowid=?", nr)
