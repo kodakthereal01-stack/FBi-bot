@@ -132,7 +132,7 @@ async def run(guild, since, until):
             failed.append(found[0])
     for people, out in pages(guild, done, handpick, failed):
         try:
-            await channel.send(" ".join(m.mention for m in people) or None, embeds=out, files=pics.files(out),
+            await channel.send(**pics.message(out, None, " ".join(m.mention for m in people) or None),
                                allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
         except discord.HTTPException as error:
             print("Promotion post error:", error)
@@ -187,7 +187,7 @@ async def handpick(i: discord.Interaction, member: discord.Member, rank: discord
     out = designs.render(i.guild_id, "promotion_single", user=member.mention, by=i.user.mention,
                          old=old.mention if old else "no rank", new=rank.mention)
     try:
-        await channel.send(member.mention, embeds=out, files=pics.files(out),
+        await channel.send(**pics.message(out, None, member.mention),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     except discord.HTTPException:
         return await i.followup.send("Promoted, but I can't post in the promotion channel.", ephemeral=True)
@@ -292,5 +292,5 @@ class Dashboard(AdminView):
         now = int(time.time())
         auto, handpick = await candidates(i.guild, shifts.week_start(i.guild_id, now), now)
         for _, out in pages(i.guild, auto, handpick)[:3]:
-            await i.followup.send("Preview only, nobody is promoted or pinged.", embeds=out, files=pics.files(out),
+            await i.followup.send(**pics.message(out, None, "Preview only, nobody is promoted or pinged."),
                                   ephemeral=True, allowed_mentions=core.NO_PINGS)

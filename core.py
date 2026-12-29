@@ -99,7 +99,7 @@ async def log(guild, *embeds):
     channel = guild.get_channel(config(guild.id)["log_channel"] or 0)
     if channel:
         try:
-            await channel.send(embeds=list(embeds), files=pics.files(embeds))
+            await channel.send(**pics.message(list(embeds)))
         except discord.HTTPException as error:
             print("Log error:", error)
 
