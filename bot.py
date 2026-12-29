@@ -301,7 +301,8 @@ class FBIBot(commands.Bot):
         for guild in self.guilds:
             await self.sync_to(guild)
         perms = discord.Permissions(view_channel=True, send_messages=True, embed_links=True, attach_files=True,
-                                    read_message_history=True, manage_channels=True, manage_roles=True, mention_everyone=True)
+                                    read_message_history=True, manage_channels=True, manage_roles=True, mention_everyone=True,
+                                    manage_nicknames=True)
         print("Bot is online! Invite link:", discord.utils.oauth_url(self.user.id, permissions=perms))
 
     async def on_guild_join(self, guild):

@@ -22,6 +22,24 @@ def tag(guild, user):
     return f" [{discord.utils.escape_markdown(name)}]" if name and core.module_on(guild, "callsigns") else ""
 
 
+async def rename(i, member, nick):
+    """Change the member's server nickname (None puts their own name back)."""
+    try:
+        await member.edit(nick=nick, reason="Callsign")
+    except discord.HTTPException:
+        await i.followup.send("I couldn't change their server name. I need the **Manage Nicknames** permission, my "
+                              "role must be above theirs, and Discord never lets a bot rename the server owner.",
+                              ephemeral=True)
+
+
+async def unassign(i, member):
+    old = get_callsign(i.guild_id, member.id)
+    core.db_write("DELETE FROM callsigns WHERE guild=? AND user=?", i.guild_id, member.id)
+    await i.response.send_message("Callsign removed." if old else "No callsign to remove.", ephemeral=True)
+    if old and member.nick == old:
+        await rename(i, member, None)
+
+
 async def assign(i, member, name):
     if member.id != i.user.id and not core.is_command(i):
         return await i.response.send_message("Only command staff can change others' callsigns.", ephemeral=True)
@@ -36,6 +54,7 @@ async def assign(i, member, name):
     await i.response.send_message(embeds=designs.render(
         i.guild_id, "callsign_set", user=member.mention, by=i.user.mention,
         callsign=discord.utils.escape_markdown(name)), allowed_mentions=core.NO_PINGS)
+    await rename(i, member, name)
 
 
 def list_embeds(guild, search="", page=0):
@@ -106,8 +125,7 @@ async def panel_list(i, arg):
 
 async def panel_remove(i, arg):
     if await core.allowed(i, "callsigns"):
-        cur = core.db_write("DELETE FROM callsigns WHERE guild=? AND user=?", i.guild_id, i.user.id)
-        await i.response.send_message("Callsign removed." if cur.rowcount else "No callsign to remove.", ephemeral=True)
+        await unassign(i, i.user)
 
 
 designs.HANDLERS.update({("callsign_panel", "set"): panel_set, ("callsign_panel", "list"): panel_list,
@@ -128,8 +146,7 @@ async def callsign_remove(i: discord.Interaction, member: discord.Member = None)
     member = member or i.user
     if member.id != i.user.id and not core.is_command(i):
         return await i.response.send_message("Only command staff can remove others' callsigns.", ephemeral=True)
-    cur = core.db_write("DELETE FROM callsigns WHERE guild=? AND user=?", i.guild_id, member.id)
-    await i.response.send_message("Callsign removed." if cur.rowcount else "No callsign to remove.", ephemeral=True)
+    await unassign(i, member)
 
 
 @callsign.command(name="list", description="See all callsigns")
