@@ -14,10 +14,10 @@ load_dotenv(".env")
 import applications
 import builder
 import callsigns
+import cards
 import core
 import deploy
 import designs
-import pics
 import preview
 import promotions
 import shifts
@@ -95,7 +95,7 @@ def warrant_embeds(guild, nr):
 
 
 async def reply(i, out, **kwargs):
-    await i.response.send_message(embeds=out, files=pics.files(out), **kwargs)
+    await i.response.send_message(**cards.send(out), **kwargs)
 
 
 @warrant.command(name="view", description="View a warrant")
@@ -151,9 +151,9 @@ class LoaButton(discord.ui.DynamicItem[discord.ui.Button], template=r"loa:(?P<ch
                   status, i.user.id, self.nr, i.guild_id)
         if not cur.rowcount:
             return await i.response.send_message("Already handled.", ephemeral=True)
-        out = pics.restore(i.message.embeds)
+        out, content = cards.read(i.message)
         out[-1].add_field(name="Decision", value=f"{status} by {i.user.mention}", inline=False)
-        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=None)
+        await i.response.edit_message(**cards.edit(i.message, out, content=content))
 
 
 @loa.command(name="request", description="Request leave (dates: DD-MM-YYYY)")
@@ -175,7 +175,7 @@ async def loa_request(i: discord.Interaction, date_from: str, date_to: str, reas
     view = discord.ui.View(timeout=None)
     view.add_item(LoaButton("yes", nr, i.guild_id))
     view.add_item(LoaButton("no", nr, i.guild_id))
-    await channel.send(embeds=out, files=pics.files(out), view=view)
+    await channel.send(**cards.send(out, view))
     await i.response.send_message("Your request has been sent.", ephemeral=True)
 
 

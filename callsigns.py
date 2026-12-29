@@ -4,9 +4,9 @@ import sqlite3
 import discord
 from discord import app_commands
 
+import cards
 import core
 import designs
-import pics
 from tickets import TextModal
 
 PAGE = 25
@@ -54,7 +54,7 @@ async def assign(i, member, name):
         return await i.response.send_message("That callsign is already taken.", ephemeral=True)
     out = designs.render(i.guild_id, "callsign_set", user=member.mention, by=i.user.mention,
                          callsign=discord.utils.escape_markdown(name))
-    await i.response.send_message(embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS)
+    await i.response.send_message(**cards.send(out, allowed_mentions=core.NO_PINGS))
     await rename(i, member, name)
 
 
@@ -77,7 +77,7 @@ class Pages(discord.ui.View):
     async def turn(self, i, step):
         self.page += step
         out = list_embeds(i.guild_id, self.search, self.page)[0]
-        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=self)
+        await i.response.edit_message(**cards.edit(i.message, out, self))
 
     @discord.ui.button(label="Previous", emoji="◀️")
     async def previous(self, i, button):
@@ -90,8 +90,7 @@ class Pages(discord.ui.View):
 
 async def show_list(i, search="", private=False):
     out, pages = list_embeds(i.guild_id, search)
-    extra = {"view": Pages(search)} if pages > 1 else {}
-    await i.response.send_message(embeds=out, files=pics.files(out), ephemeral=private, **extra)
+    await i.response.send_message(**cards.send(out, Pages(search) if pages > 1 else None), ephemeral=private)
 
 
 def ask_name(member):
@@ -161,5 +160,5 @@ async def callsign_list(i: discord.Interaction, search: str = ""):
 @core.access("callsigns", True)
 async def callsign_panel(i: discord.Interaction):
     out = designs.render(i.guild_id, "callsign_panel")
-    await i.channel.send(embeds=out, files=pics.files(out), view=designs.controls(i.guild_id, "callsign_panel"))
+    await i.channel.send(**cards.send(out, designs.controls(i.guild_id, "callsign_panel")))
     await i.response.send_message("Callsign panel posted.", ephemeral=True)

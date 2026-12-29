@@ -6,6 +6,7 @@ Shifts with breaks and a weekly quota, deployment votes, warrants, LOA, callsign
 - `/deployment vote`, `/deployment start`, `/deployment end`
 - `/embed`: embed maker that sends to a channel or DM. `/say`: plain message to a channel or DM.
 - `/dashboard` > Messages & pictures: edit text, colors, pictures and buttons. **Preview** shows anything before you post it.
+- A message with a picture is one box: top picture, text, menu or buttons, bottom picture ("Picture UNDER the text").
 - `/dashboard` > Promotions: rank roles, the rank from which promotions are handpicked, channel, day and time (default Friday 20:00 Copenhagen), list format. The quota week restarts at that time.
 - `/promotion handpick`: promote someone yourself.
 - `/dashboard` > Shifts & quota: on-duty role, and the channels for shift start and end posts.

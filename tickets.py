@@ -125,10 +125,10 @@ async def open_ticket(i, key):
         with db:
             db.execute("INSERT INTO tickets VALUES(?,?,?)", (channel.id, i.guild_id, i.user.id))
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
-        import pics
+        import cards
         out = with_pictures(c, e, "inside_banner")
-        await channel.send(f"{i.user.mention} {staff.mention}", embeds=out, files=pics.files(out), view=CloseView(i.guild_id),
-                           allowed_mentions=discord.AllowedMentions(users=True, roles=True))
+        await channel.send(**cards.send(out, CloseView(i.guild_id), f"{i.user.mention} {staff.mention}",
+                                        discord.AllowedMentions(users=True, roles=True)))
         await i.followup.send(f"Ticket created: {channel.mention}", ephemeral=True)
     finally:
         opening.discard(who)
@@ -149,10 +149,10 @@ class CloseView(discord.ui.View):
         staff = i.user.guild_permissions.administrator or any(r.id == c["staff"] for r in i.user.roles)
         if not row or not (staff or i.user.id == row[0]):
             return await i.response.send_message("You cannot close this ticket.", ephemeral=True)
+        import cards
         import designs
-        import pics
         out = designs.render(i.guild_id, "ticket_close")
-        await i.response.send_message(embeds=out, files=pics.files(out))
+        await i.response.send_message(**cards.send(out))
         log = i.guild.get_channel(c["log"] or 0)
         if log:
             await log.send(f"🔒 #{i.channel.name}: opened by <@{row[0]}>, closed by {i.user.mention}",
@@ -278,9 +278,8 @@ class TicketDashboard(AdminView):
         if not c["options"] or not c["staff"]:
             return await i.response.send_message("Choose a staff role and add an option first.", ephemeral=True)
         try:
-            import pics
-            out = panel_embeds(c)
-            await i.channel.send(embeds=out, files=pics.files(out), view=panel_view(c))
+            import cards
+            await i.channel.send(**cards.send(panel_embeds(c), panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and bot permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)
