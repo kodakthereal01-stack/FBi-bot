@@ -1,6 +1,14 @@
 # FBI Roleplay Discord Bot
 
-Shifts, warrants, LOA, callsigns, messages, embeds, tickets and applications, configured with `/dashboard`.
+Shifts with breaks and a weekly quota, deployment votes, warrants, LOA, callsigns, welcome messages and join roles, an embed maker, tickets and applications. Configured with `/dashboard`.
+
+- `/shift panel`, `/callsign panel`: post a panel with buttons or a dropdown.
+- `/deployment vote`, `/deployment start`, `/deployment end`
+- `/embed`: embed maker that sends to a channel or DM. `/say`: plain message to a channel or DM.
+- `/dashboard` > Messages & pictures: edit text, colors, pictures and buttons.
+- Welcome messages and join roles need **Server Members Intent** (Developer Portal > your bot > Bot).
+- Picture links: upload the picture in Discord, then right-click it and Copy Link.
+- On Railway, attach a volume to the service, or settings are lost on every redeploy.
 
 ## Setup
 1. Install Python 3.10+ (on Windows, tick "Add Python to PATH").
