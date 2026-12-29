@@ -5,7 +5,8 @@ Shifts with breaks and a weekly quota, deployment votes, warrants, LOA, callsign
 - `/shift panel`, `/callsign panel`: post a panel with buttons or a dropdown.
 - `/deployment vote`, `/deployment start`, `/deployment end`
 - `/embed`: embed maker that sends to a channel or DM. `/say`: plain message to a channel or DM.
-- `/dashboard` > Messages & pictures: edit text, colors, pictures and buttons.
+- `/dashboard` > Messages & pictures: edit text, colors, pictures and buttons. **Preview** shows anything before you post it.
+- `/dashboard` > Shifts & quota: on-duty role, and the channels for shift start and end posts.
 - Welcome messages and join roles need **Server Members Intent** (Developer Portal > your bot > Bot).
 - Pictures are uploaded as files (PNG, JPG, GIF or WEBP, up to 8 MB) from each Pictures button.
 - On Railway, attach a volume to the service, or settings are lost on every redeploy.

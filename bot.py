@@ -17,6 +17,8 @@ import callsigns
 import core
 import deploy
 import designs
+import pics
+import preview
 import shifts
 import tickets
 import welcome
@@ -73,30 +75,31 @@ async def warrant_create(i: discord.Interaction, suspect: app_commands.Range[str
                         details: app_commands.Range[str, 1, 1000] = "None"):
     cur = db_write("INSERT INTO warrants(guild,suspect,charge,details,priority,issued_by,time) VALUES(?,?,?,?,?,?,?)",
               i.guild_id, suspect, charge, details, priority, i.user.id, int(time.time()))
-    await i.response.send_message(embed=warrant_embed(i.guild_id, cur.lastrowid))
+    await reply(i, warrant_embeds(i.guild_id, cur.lastrowid))
 
 
-def warrant_embed(guild, nr):
+def warrant_embeds(guild, nr):
     r = db_read("SELECT * FROM warrants WHERE id=? AND guild=?", nr, guild)
     if not r:
         return None
     w = r[0]
-    e = make_embed(f"🚨 Warrant #{w['id']}: {w['suspect']}")
-    e.add_field(name="Charge", value=w["charge"], inline=False)
-    e.add_field(name="Details", value=w["details"], inline=False)
-    e.add_field(name="Priority", value=w["priority"])
-    e.add_field(name="Status", value="Active" if w["active"] else f"Closed by <@{w['closed_by']}>")
-    e.add_field(name="Issued by", value=f"<@{w['issued_by']}> <t:{w['time']}:d>")
-    return e
+    return designs.render(guild, "warrant", number=w["id"], suspect=w["suspect"], charge=w["charge"],
+                          details=w["details"], priority=w["priority"], issuer=f"<@{w['issued_by']}>",
+                          status="Active" if w["active"] else f"Closed by <@{w['closed_by']}>",
+                          date=f"<t:{w['time']}:d>")
+
+
+async def reply(i, out, **kwargs):
+    await i.response.send_message(embeds=out, files=pics.files(out), **kwargs)
 
 
 @warrant.command(name="view", description="View a warrant")
 @access("warrants")
 async def warrant_view(i: discord.Interaction, number: int):
-    e = warrant_embed(i.guild_id, number)
-    if not e:
+    out = warrant_embeds(i.guild_id, number)
+    if not out:
         return await i.response.send_message("Warrant not found.", ephemeral=True)
-    await i.response.send_message(embed=e)
+    await reply(i, out)
 
 
 @warrant.command(name="list", description="List active warrants")
@@ -107,7 +110,7 @@ async def warrant_list(i: discord.Interaction, search: str = ""):
     text = "\n".join(f"**#{w['id']}** {w['suspect']}: {w['charge'][:80]} ({w['priority']})" for w in r[:15])
     if len(r) > 15:
         text += f"\n…and {len(r) - 15} more. Use search."
-    await i.response.send_message(embed=make_embed("Active warrants", text or "None found."))
+    await reply(i, designs.render(i.guild_id, "warrant_list", list=text or "None found."))
 
 
 @warrant.command(name="close", description="Close a warrant")
@@ -124,12 +127,12 @@ loa = app_commands.Group(name="loa", description="Leave of absence", guild_only=
 
 
 class LoaButton(discord.ui.DynamicItem[discord.ui.Button], template=r"loa:(?P<choice>yes|no):(?P<nr>\d+)"):
-    def __init__(self, choice: str, nr: int):
+    def __init__(self, choice: str, nr: int, guild: int = None):
         self.choice, self.nr = choice, nr
-        super().__init__(discord.ui.Button(
-            label="Approve" if choice == "yes" else "Deny",
-            style=discord.ButtonStyle.success if choice == "yes" else discord.ButtonStyle.danger,
-            custom_id=f"loa:{choice}:{nr}"))
+        label, emoji, style = (designs.control_info(designs.load(guild, "loa_request"), "loa_request", choice)
+                               if guild else designs.CONTROLS["loa_request"][choice])
+        super().__init__(discord.ui.Button(label=label, emoji=emoji or None, style=tickets.STYLES[style],
+                                           custom_id=f"loa:{choice}:{nr}"))
 
     @classmethod
     async def from_custom_id(cls, interaction, item, match: re.Match):
@@ -143,9 +146,9 @@ class LoaButton(discord.ui.DynamicItem[discord.ui.Button], template=r"loa:(?P<ch
                   status, i.user.id, self.nr, i.guild_id)
         if not cur.rowcount:
             return await i.response.send_message("Already handled.", ephemeral=True)
-        e = i.message.embeds[0]
-        e.add_field(name="Decision", value=f"{status} by {i.user.mention}", inline=False)
-        await i.response.edit_message(embed=e, view=None)
+        out = pics.restore(i.message.embeds)
+        out[-1].add_field(name="Decision", value=f"{status} by {i.user.mention}", inline=False)
+        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=None)
 
 
 @loa.command(name="request", description="Request leave (dates: DD-MM-YYYY)")
@@ -162,11 +165,12 @@ async def loa_request(i: discord.Interaction, date_from: str, date_to: str, reas
         return await i.response.send_message("No LOA channel set. An admin can set it in /dashboard.", ephemeral=True)
     nr = db_write("INSERT INTO loa(guild,user,date_from,date_to,reason) VALUES(?,?,?,?,?)",
              i.guild_id, i.user.id, date_from, date_to, reason).lastrowid
-    e = make_embed(f"📅 LOA request #{nr}", f"{i.user.mention}\n**From:** {date_from}\n**To:** {date_to}\n**Reason:** {reason}")
+    out = designs.render(i.guild_id, "loa_request", number=nr, user=i.user.mention, reason=reason,
+                         **{"from": date_from, "to": date_to})
     view = discord.ui.View(timeout=None)
-    view.add_item(LoaButton("yes", nr))
-    view.add_item(LoaButton("no", nr))
-    await channel.send(embed=e, view=view)
+    view.add_item(LoaButton("yes", nr, i.guild_id))
+    view.add_item(LoaButton("no", nr, i.guild_id))
+    await channel.send(embeds=out, files=pics.files(out), view=view)
     await i.response.send_message("Your request has been sent.", ephemeral=True)
 
 
@@ -177,7 +181,7 @@ async def loa_view(i: discord.Interaction):
     r = db_read("SELECT * FROM loa WHERE guild=? AND (? OR user=?) ORDER BY id DESC LIMIT 15",
              i.guild_id, show_all, i.user.id)
     text = "\n".join(f"**#{x['id']}** <@{x['user']}> {x['date_from']} → {x['date_to']}: {x['status']}" for x in r)
-    await i.response.send_message(embed=make_embed("LOA", text or "No LOA."), ephemeral=True)
+    await reply(i, designs.render(i.guild_id, "loa_list", list=text or "No LOA."), ephemeral=True)
 
 
 # ---------- Dashboard ----------
@@ -259,7 +263,7 @@ class Home(tickets.AdminView):
     @discord.ui.button(label="Shifts & quota", emoji="🕒", row=1)
     async def shift_setup(self, i, button):
         await i.response.send_message("Shift setup. Post the panel with `/shift panel`.",
-                                      view=shifts.Dashboard(), ephemeral=True)
+                                      view=shifts.Dashboard(i.guild_id), ephemeral=True)
 
     @discord.ui.button(label="Welcome & join roles", emoji="👋", row=1)
     async def welcome_setup(self, i, button):
@@ -270,6 +274,10 @@ class Home(tickets.AdminView):
     async def deploy_setup(self, i, button):
         await i.response.send_message("Deployment setup. Use `/deployment vote`.",
                                       view=deploy.Dashboard(), ephemeral=True)
+
+    @discord.ui.button(label="Preview", emoji="👁️", style=discord.ButtonStyle.success, row=1)
+    async def look_all(self, i, button):
+        await i.response.send_message("What do you want to see?", view=preview.Menu(), ephemeral=True)
 
 
 @app_commands.command(name="dashboard", description="Turn features on/off and set up the bot")

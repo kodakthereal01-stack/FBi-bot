@@ -10,7 +10,8 @@ import designs
 import pics
 from tickets import AdminView, TextModal
 
-DEFAULT = {"quota": 180}  # minutes per week
+# quota is in minutes per week
+DEFAULT = {"quota": 180, "role": None, "start_channel": None, "end_channel": None}
 
 
 def setup():
@@ -55,33 +56,67 @@ def bar(done, goal):
     return "🟩" * filled + "⬜" * (10 - filled)
 
 
-def status_embed(guild, user):
+def status_embeds(guild, member):
     now = int(time.time())
-    row = active(guild, user)
-    total, goal = week_total(guild, user, now), settings(guild)["quota"] * 60
-    core.config(guild)
-    lines = []
+    row = active(guild, member.id)
+    total, goal = week_total(guild, member.id, now), settings(guild)["quota"] * 60
     if not row:
-        lines.append("**Off duty**")
+        state = "**Off duty**"
     elif row["break_start"]:
-        lines.append(f"⏸️ **On break** since <t:{row['break_start']}:R>")
-        lines.append(f"This shift: **{core.duration(worked(row, now))}**")
+        state = f"⏸️ **On break** since <t:{row['break_start']}:R>\nThis shift: **{core.duration(worked(row, now))}**"
     else:
         # Discord counts this up live: the start time moved forward by the breaks taken
-        lines.append(f"🟢 **On duty**, started <t:{row['start'] + (row['break_total'] or 0)}:R>")
-        lines.append(f"This shift: **{core.duration(worked(row, now))}**")
-    lines.append(f"\nThis week: **{core.duration(total)}** of {core.duration(goal)}\n{bar(total, goal)}")
+        state = (f"🟢 **On duty**, started <t:{row['start'] + (row['break_total'] or 0)}:R>\n"
+                 f"This shift: **{core.duration(worked(row, now))}**")
     if total >= goal:
-        lines.append("✅ Quota reached")
+        left = "✅ Quota reached"
     else:
-        lines.append(f"**{core.duration(goal - total)}** left")
+        left = f"**{core.duration(goal - total)}** left"
         if row and not row["break_start"]:
-            lines.append(f"You reach quota <t:{now + goal - total}:R> (<t:{now + goal - total}:t>)")
-    return core.make_embed("⏱️ Your shift", "\n".join(lines))
+            left += f"\nYou reach quota <t:{now + goal - total}:R> (<t:{now + goal - total}:t>)"
+    return designs.render(guild, "shift_status", user=member.mention, callsign=callsigns.tag(guild, member.id),
+                          state=state, week=core.duration(total), quota=core.duration(goal), bar=bar(total, goal),
+                          left=left)
 
 
-async def act(i, action, announce=False):
-    """start, break, resume, end or status."""
+def channel_for(guild, action):
+    """Start and end can each have their own channel. Everything else goes to the shift log channel."""
+    chosen = settings(guild.id).get(f"{action}_channel") if action in ("start", "end") else None
+    return guild.get_channel(chosen or core.config(guild.id)["log_channel"] or 0)
+
+
+async def post(channel, out):
+    if not channel or not out:
+        return False
+    try:
+        await channel.send(embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS)
+        return True
+    except discord.HTTPException as error:
+        print("Shift log error:", error)
+        return False
+
+
+async def duty_role(i, on_duty):
+    role_id = settings(i.guild_id)["role"]
+    if not role_id:
+        return
+    change = i.user.add_roles if on_duty else i.user.remove_roles
+    try:
+        await change(discord.Object(id=role_id), reason="Shift")
+    except discord.HTTPException:
+        await i.followup.send("I couldn't change your on-duty role. My role needs **Manage Roles** and must be "
+                              "above the on-duty role.", ephemeral=True)
+
+
+async def act(i, action, card=0):
+    """start, break, resume, end or status.
+
+    The shift manager is a normal message in the channel. `card` is the member it belongs to (0 for the shared
+    panel and slash commands, which post a new one). The owner's clicks update it in place.
+    """
+    if card and card != i.user.id:
+        return await i.response.send_message("That is someone else's shift. Use `/shift manage` for yours.",
+                                             ephemeral=True)
     if not await core.allowed(i, "shifts"):
         return
     guild, user, now = i.guild_id, i.user.id, int(time.time())
@@ -113,24 +148,31 @@ async def act(i, action, announce=False):
                       now, pause, row["id"])
         total, goal = week_total(guild, user, now), settings(guild)["quota"] * 60
         values.update(worked=core.duration(worked(row, now)), week=core.duration(total), quota=core.duration(goal),
+                      started=f"<t:{row['start']}:t>", breaks=core.duration((row["break_total"] or 0) + pause),
                       left="✅ Quota reached" if total >= goal else f"{core.duration(goal - total)} left")
     if error:
         return await i.response.send_message(error, ephemeral=True)
-    card = [status_embed(guild, user)]
-    if action != "status":
-        public = designs.render(guild, f"shift_{action}", **values)
-        card = public + card
-        if public:
-            await core.log(i.guild, *public)
-            if announce:
-                return await i.response.send_message(embeds=public, files=pics.files(public),
-                                                     allowed_mentions=core.NO_PINGS)
-    await i.response.send_message(embeds=card, files=pics.files(card), view=designs.controls(guild, "shift_panel"),
-                                  ephemeral=True)
+
+    on_break = bool((r := active(guild, user)) and r["break_start"])
+    channel = channel_for(i.guild, action) if action != "status" else None
+    out = status_embeds(guild, i.user)
+    if action != "status" and not channel:
+        # no channel chosen for posts: show what happened on the card itself
+        out = designs.render(guild, f"shift_{action}", **values) + out
+    view = designs.controls(guild, "shift_panel", user, on_break=on_break)
+    if card:
+        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=view)
+    else:
+        await i.response.send_message(embeds=out, files=pics.files(out), view=view, allowed_mentions=core.NO_PINGS)
+    if channel:
+        key = f"shift_log_{action}" if action in ("start", "end") else f"shift_{action}"
+        await post(channel, designs.render(guild, key, **values))
+    if action in ("start", "end"):
+        await duty_role(i, action == "start")
 
 
 for _action in designs.CONTROLS["shift_panel"]:
-    designs.HANDLERS["shift_panel", _action] = lambda i, arg, a=_action: act(i, a)
+    designs.HANDLERS["shift_panel", _action] = lambda i, arg, a=_action: act(i, a, arg)
 
 
 shift = app_commands.Group(name="shift", description="Shift system", guild_only=True)
@@ -138,26 +180,26 @@ shift = app_commands.Group(name="shift", description="Shift system", guild_only=
 
 @shift.command(name="start", description="Start your shift")
 async def shift_start(i: discord.Interaction):
-    await act(i, "start", announce=True)
+    await act(i, "start")
 
 
 @shift.command(name="break", description="Start a break")
 async def shift_break(i: discord.Interaction):
-    await act(i, "break", announce=True)
+    await act(i, "break")
 
 
 @shift.command(name="resume", description="End your break")
 async def shift_resume(i: discord.Interaction):
-    await act(i, "resume", announce=True)
+    await act(i, "resume")
 
 
 @shift.command(name="end", description="End your shift")
 async def shift_end(i: discord.Interaction):
-    await act(i, "end", announce=True)
+    await act(i, "end")
 
 
-@shift.command(name="time", description="Your shift timer and quota")
-async def shift_time(i: discord.Interaction):
+@shift.command(name="manage", description="Your shift manager, timer and quota")
+async def shift_manage(i: discord.Interaction):
     await act(i, "status")
 
 
@@ -176,7 +218,8 @@ async def shift_active(i: discord.Interaction):
     r = core.db_read("SELECT * FROM shifts WHERE guild=? AND stop IS NULL ORDER BY start", i.guild_id)
     text = "\n".join(f"<@{v['user']}>{callsigns.tag(i.guild_id, v['user'])} "
                      + ("on break" if v["break_start"] else f"since <t:{v['start']}:R>") for v in r[:40])
-    await i.response.send_message(embed=core.make_embed("Agents on duty", text or "Nobody is on duty."))
+    out = designs.render(i.guild_id, "shift_active", list=text or "Nobody is on duty.")
+    await i.response.send_message(embeds=out, files=pics.files(out))
 
 
 @shift.command(name="leaderboard", description="Total shift time")
@@ -185,11 +228,34 @@ async def shift_top(i: discord.Interaction):
     r = core.db_read("SELECT user, SUM(stop-start-IFNULL(break_total,0)) AS total FROM shifts "
                      "WHERE guild=? AND stop IS NOT NULL GROUP BY user ORDER BY total DESC LIMIT 10", i.guild_id)
     text = "\n".join(f"**{n}.** <@{v['user']}>: {core.duration(v['total'])}" for n, v in enumerate(r, 1))
-    await i.response.send_message(embed=core.make_embed("🏆 Top 10 shift time", text or "No shifts yet."))
+    out = designs.render(i.guild_id, "shift_top", list=text or "No shifts yet.")
+    await i.response.send_message(embeds=out, files=pics.files(out))
 
 
 class Dashboard(AdminView):
-    @discord.ui.button(label="Weekly quota")
+    def __init__(self, guild):
+        super().__init__(timeout=900)
+        c = settings(guild)
+        kinds = discord.SelectDefaultValueType
+        for row, (key, label) in enumerate((("role", "On-duty role"), ("start_channel", "Channel for shift STARTS"),
+                                            ("end_channel", "Channel for shift ENDS"))):
+            extra = {"placeholder": label, "min_values": 0, "row": row}
+            if c[key]:
+                extra["default_values"] = [discord.SelectDefaultValue(
+                    id=c[key], type=kinds.role if key == "role" else kinds.channel)]
+            item = (discord.ui.RoleSelect(**extra) if key == "role"
+                    else discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text], **extra))
+            item.callback = lambda i, k=key, s=item: self.choose(i, k, s.values[0] if s.values else None)
+            self.add_item(item)
+
+    async def choose(self, i, key, value):
+        if key == "role" and value and (not value.is_assignable() or value.permissions.administrator):
+            return await i.response.send_message(
+                "I can't use that role. It must be below the bot's role and not an admin role.", ephemeral=True)
+        core.put_data(i.guild_id, "shifts", {**settings(i.guild_id), key: value.id if value else None})
+        await i.response.send_message("Saved.", ephemeral=True)
+
+    @discord.ui.button(label="Weekly quota", row=3)
     async def quota(self, i, button):
         async def done(i, v):
             try:
@@ -198,12 +264,12 @@ class Dashboard(AdminView):
                     raise ValueError
             except ValueError:
                 return await i.response.send_message("Type a number of hours, e.g. 3 or 2.5.", ephemeral=True)
-            core.put_data(i.guild_id, "shifts", {"quota": round(hours * 60)})
+            core.put_data(i.guild_id, "shifts", {**settings(i.guild_id), "quota": round(hours * 60)})
             await i.response.send_message(f"Quota is now {core.duration(round(hours * 60))} per week.", ephemeral=True)
         current = f"{settings(i.guild_id)['quota'] / 60:g}"
         await i.response.send_modal(TextModal("Weekly quota", [("hours", "Hours per week", current, 5, True)], done))
 
-    @discord.ui.button(label="Edit shift messages")
+    @discord.ui.button(label="Edit shift messages", row=3)
     async def messages(self, i, button):
         keys = [k for k in designs.DEFAULTS if k.startswith("shift_")]
         await i.response.send_message("Which message?", view=designs.Picker(keys), ephemeral=True)

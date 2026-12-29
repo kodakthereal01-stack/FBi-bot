@@ -200,6 +200,11 @@ class Builder(discord.ui.View):
         self.mode = "buttons" if self.mode == "dropdown" else "dropdown"
         await self.refresh(i)
 
+    @discord.ui.button(label="Preview", emoji="👁️", row=3)
+    async def look(self, i, button):
+        view = extras_view(0, self.items, self.mode) if self.items else None
+        await designs.show(i, self.content or None, self.preview(i.guild_id), view)
+
     @discord.ui.button(label="Send", emoji="📨", style=discord.ButtonStyle.success, row=3)
     async def send(self, i, button):
         if not await core.allowed(i, "embeds", True):

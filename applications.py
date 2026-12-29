@@ -4,6 +4,7 @@ import re
 
 import discord
 
+import designs
 import pics
 from tickets import STYLES, AdminView, TextModal, with_pictures
 
@@ -96,15 +97,17 @@ async def submit(i, t, answers):
     with db:
         nr = db.execute("INSERT INTO applications(guild,user,type) VALUES(?,?,?)",
                         (i.guild_id, i.user.id, t["id"])).lastrowid
-    e = discord.Embed(title=f"Application #{nr}: {t['label']}"[:100], description=i.user.mention,
-                      color=int(c["color"], 16))
+    out = designs.render(i.guild_id, "app_review", number=nr, position=t["label"], user=i.user.mention)
+    if not out or not (out[-1].title or out[-1].description):
+        out.append(discord.Embed(title=f"Application #{nr}: {t['label']}"[:100], color=int(c["color"], 16)))
+    e = out[-1]  # the answers go under the text
     for question, answer in answers:
         e.add_field(name=question, value=answer, inline=False)
     view = discord.ui.View(timeout=None)
-    view.add_item(Review("accept", nr))
-    view.add_item(Review("deny", nr))
+    view.add_item(Review("accept", nr, i.guild_id))
+    view.add_item(Review("deny", nr, i.guild_id))
     try:
-        await channel.send(embed=e, view=view)
+        await channel.send(embeds=out, files=pics.files(out), view=view)
     except discord.HTTPException:
         with db:
             db.execute("DELETE FROM applications WHERE id=?", (nr,))
@@ -117,11 +120,12 @@ def can_review(i):
 
 
 class Review(discord.ui.DynamicItem[discord.ui.Button], template=r"app:(?P<what>accept|deny):(?P<nr>\d+)"):
-    def __init__(self, what, nr):
+    def __init__(self, what, nr, guild=None):
         self.what, self.nr = what, nr
-        super().__init__(discord.ui.Button(
-            label=what.title(), custom_id=f"app:{what}:{nr}",
-            style=discord.ButtonStyle.success if what == "accept" else discord.ButtonStyle.danger))
+        label, emoji, style = (designs.control_info(designs.load(guild, "app_review"), "app_review", what)
+                               if guild else designs.CONTROLS["app_review"][what])
+        super().__init__(discord.ui.Button(label=label, emoji=emoji or None, style=STYLES[style],
+                                           custom_id=f"app:{what}:{nr}"))
 
     @classmethod
     async def from_custom_id(cls, i, item, match: re.Match):
@@ -162,11 +166,12 @@ async def decide(i, message, what, nr, reason):
             notes.append("Could not DM the applicant.")
     except discord.HTTPException:
         notes.append("The applicant is no longer in the server.")
-    e = message.embeds[0]
-    e.title = f"{e.title} [{status}]"
+    out = pics.restore(message.embeds)
+    e = out[-1]
+    e.title = f"{e.title or 'Application'} [{status}]"[:256]
     e.set_footer(text=f"{status} by {i.user.display_name}" + (f": {reason}" if reason else "")[:150])
     try:
-        await message.edit(embed=e, view=None)
+        await message.edit(embeds=out, attachments=pics.files(out), view=None)
     except discord.HTTPException:
         # embed too long with the decision added: just remove the buttons
         await message.edit(view=None)
