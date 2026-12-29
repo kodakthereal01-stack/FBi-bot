@@ -25,7 +25,7 @@ async def send_welcome(member):
     for target in ([channel] if channel else []) + ([member] if c["dm"] else []):
         try:
             out = welcome_embeds(member)
-            await target.send(member.mention if target is channel else None, embeds=out, files=pics.files(out),
+            await target.send(**pics.message(out, None, member.mention if target is channel else None),
                               allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
         except discord.HTTPException as error:
             print("Welcome error:", error)
@@ -87,4 +87,4 @@ class Dashboard(AdminView):
     @discord.ui.button(label="Test with me", style=discord.ButtonStyle.success, row=2)
     async def test(self, i, button):
         out = welcome_embeds(i.user)
-        await i.response.send_message("Preview:", embeds=out, files=pics.files(out), ephemeral=True)
+        await i.response.send_message(**pics.message(out, None, "Preview:"), ephemeral=True)
