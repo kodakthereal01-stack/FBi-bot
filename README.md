@@ -7,7 +7,7 @@ Shifts with breaks and a weekly quota, deployment votes, warrants, LOA, callsign
 - `/embed`: embed maker that sends to a channel or DM. `/say`: plain message to a channel or DM.
 - `/dashboard` > Messages & pictures: edit text, colors, pictures and buttons.
 - Welcome messages and join roles need **Server Members Intent** (Developer Portal > your bot > Bot).
-- Picture links: upload the picture in Discord, then right-click it and Copy Link.
+- Pictures are uploaded as files (PNG, JPG, GIF or WEBP, up to 8 MB) from each Pictures button.
 - On Railway, attach a volume to the service, or settings are lost on every redeploy.
 
 ## Setup

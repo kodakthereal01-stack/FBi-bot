@@ -3,6 +3,7 @@ import discord
 
 import core
 import designs
+import pics
 from tickets import AdminView
 
 DEFAULT = {"channel": None, "roles": [], "dm": False}
@@ -23,7 +24,8 @@ async def send_welcome(member):
     channel = member.guild.get_channel(c["channel"] or 0)
     for target in ([channel] if channel else []) + ([member] if c["dm"] else []):
         try:
-            await target.send(member.mention if target is channel else None, embeds=welcome_embeds(member),
+            out = welcome_embeds(member)
+            await target.send(member.mention if target is channel else None, embeds=out, files=pics.files(out),
                               allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
         except discord.HTTPException as error:
             print("Welcome error:", error)
@@ -84,4 +86,5 @@ class Dashboard(AdminView):
 
     @discord.ui.button(label="Test with me", style=discord.ButtonStyle.success, row=2)
     async def test(self, i, button):
-        await i.response.send_message("Preview:", embeds=welcome_embeds(i.user), ephemeral=True)
+        out = welcome_embeds(i.user)
+        await i.response.send_message("Preview:", embeds=out, files=pics.files(out), ephemeral=True)

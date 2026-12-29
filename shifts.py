@@ -7,6 +7,7 @@ from discord import app_commands
 import callsigns
 import core
 import designs
+import pics
 from tickets import AdminView, TextModal
 
 DEFAULT = {"quota": 180}  # minutes per week
@@ -122,8 +123,10 @@ async def act(i, action, announce=False):
         if public:
             await core.log(i.guild, *public)
             if announce:
-                return await i.response.send_message(embeds=public, allowed_mentions=core.NO_PINGS)
-    await i.response.send_message(embeds=card, view=designs.controls(guild, "shift_panel"), ephemeral=True)
+                return await i.response.send_message(embeds=public, files=pics.files(public),
+                                                     allowed_mentions=core.NO_PINGS)
+    await i.response.send_message(embeds=card, files=pics.files(card), view=designs.controls(guild, "shift_panel"),
+                                  ephemeral=True)
 
 
 for _action in designs.CONTROLS["shift_panel"]:
@@ -162,8 +165,8 @@ async def shift_time(i: discord.Interaction):
 @core.access("shifts", True)
 async def shift_panel(i: discord.Interaction):
     quota = core.duration(settings(i.guild_id)["quota"] * 60)
-    await i.channel.send(embeds=designs.render(i.guild_id, "shift_panel", quota=quota),
-                         view=designs.controls(i.guild_id, "shift_panel"))
+    out = designs.render(i.guild_id, "shift_panel", quota=quota)
+    await i.channel.send(embeds=out, files=pics.files(out), view=designs.controls(i.guild_id, "shift_panel"))
     await i.response.send_message("Shift panel posted.", ephemeral=True)
 
 

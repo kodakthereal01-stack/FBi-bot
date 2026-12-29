@@ -4,6 +4,7 @@ import re
 import discord
 
 import core
+import pics
 from tickets import STYLES, AdminView, TextModal
 
 FIELDS = ("title", "text", "color", "footer", "banner", "image", "thumbnail")
@@ -71,17 +72,18 @@ def embeds(guild, design, values=None):
     color = int((design.get("color") or c["color"]).lstrip("#"), 16)
     out = []
     banner, image, thumb = (fill(design.get(k), values) for k in ("banner", "image", "thumbnail"))
-    if core.good_url(banner):
+    banner, image, thumb = pics.url(banner), pics.url(image), pics.url(thumb)
+    if banner:
         out.append(discord.Embed(color=color).set_image(url=banner))
     title, text = fill(design.get("title"), values)[:256], fill(design.get("text"), values)[:4096]
-    if title or text or core.good_url(image) or core.good_url(thumb):
+    if title or text or image or thumb:
         e = discord.Embed(title=title or None, description=text or None, color=color)
         footer = design.get("footer") or c["footer"]
         if footer and (title or text):
             e.set_footer(text=fill(footer, values)[:2048])
-        if core.good_url(image):
+        if image:
             e.set_image(url=image)
-        if core.good_url(thumb):
+        if thumb:
             e.set_thumbnail(url=thumb)
         out.append(e)
     return out
@@ -157,12 +159,6 @@ def text_fields(d):
             ("footer", "Footer (empty = server footer)", d.get("footer", ""), 200, False)]
 
 
-def picture_fields(d):
-    return [("banner", "Picture ABOVE the text (image link)", d.get("banner", ""), 1000, False),
-            ("image", "Picture UNDER the text (image link)", d.get("image", ""), 1000, False),
-            ("thumbnail", "Small corner picture (image link)", d.get("thumbnail", ""), 1000, False)]
-
-
 def check(values):
     """Return an error message, or None and normalise the color."""
     color = values.get("color", "").lstrip("#")
@@ -170,9 +166,6 @@ def check(values):
         return "Color must be hex, e.g. 0B2A5B."
     if "color" in values:
         values["color"] = color
-    for key in ("banner", "image", "thumbnail", "inside_banner"):
-        if values.get(key) and values[key] != "{avatar}" and not core.good_url(values[key]):
-            return "Pictures must be a link starting with https://"
     return None
 
 
@@ -198,11 +191,13 @@ class Editor(AdminView):
         old = load(i.guild_id, self.key)
         new = {**old, **values}
         if not any(new.get(k) for k in ("title", "text", "banner", "image")):
-            return await i.response.send_message("A message needs a title, text or picture.", ephemeral=True)
+            send = i.followup.send if i.response.is_done() else i.response.send_message
+            return await send("A message needs a title, text or picture.", ephemeral=True)
         save(i.guild_id, self.key, new)
         try:
-            await i.response.edit_message(content=preview_text(self.key), view=Editor(i.guild_id, self.key),
-                                          embeds=embeds(i.guild_id, load(i.guild_id, self.key)))
+            out = embeds(i.guild_id, load(i.guild_id, self.key))
+            await pics.edit(i, content=preview_text(self.key), view=Editor(i.guild_id, self.key), embeds=out,
+                            attachments=pics.files(out))
         except discord.HTTPException:
             save(i.guild_id, self.key, old)
             await i.followup.send("Discord rejected that. Check the picture links and emoji.", ephemeral=True)
@@ -234,7 +229,9 @@ class Editor(AdminView):
 
     @discord.ui.button(label="Pictures", emoji="🖼️", row=0)
     async def pictures(self, i, button):
-        await self.form(i, "Pictures", picture_fields(load(i.guild_id, self.key)))
+        async def done(i, changed):
+            await self.update(i, **changed)
+        await i.response.send_modal(pics.Upload(("banner", "image", "thumbnail"), load(i.guild_id, self.key), done))
 
     @discord.ui.button(label="Buttons / Dropdown", row=0)
     async def mode(self, i, button):
@@ -248,7 +245,8 @@ class Editor(AdminView):
 
 
 async def open_editor(i, key):
-    await i.response.send_message(preview_text(key), embeds=embeds(i.guild_id, load(i.guild_id, key)),
+    out = embeds(i.guild_id, load(i.guild_id, key))
+    await i.response.send_message(preview_text(key), embeds=out, files=pics.files(out),
                                   view=Editor(i.guild_id, key), ephemeral=True)
 
 

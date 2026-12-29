@@ -14,8 +14,9 @@ MODULES = {"shifts": "Shifts", "warrants": "Warrants", "loa": "LOA", "say": "Mes
            "callsigns": "Callsigns", "tickets": "Tickets", "applications": "Applications",
            "deployments": "Deployments", "welcome": "Welcome & join roles"}
 
-db = sqlite3.connect(os.path.join(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or os.path.dirname(os.path.abspath(__file__)),
-                                  "fbi_v2.db"))
+DB_PATH = os.path.join(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or os.path.dirname(os.path.abspath(__file__)),
+                       "fbi_v2.db")
+db = sqlite3.connect(DB_PATH)
 db.row_factory = sqlite3.Row
 current = ContextVar("current_settings", default=None)
 
@@ -94,10 +95,11 @@ def good_emoji(text):
 
 
 async def log(guild, *embeds):
+    import pics  # pics imports this module
     channel = guild.get_channel(config(guild.id)["log_channel"] or 0)
     if channel:
         try:
-            await channel.send(embeds=list(embeds))
+            await channel.send(embeds=list(embeds), files=pics.files(embeds))
         except discord.HTTPException as error:
             print("Log error:", error)
 

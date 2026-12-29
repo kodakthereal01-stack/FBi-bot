@@ -1,3 +1,4 @@
 .env
 fbi_v2.db
 __pycache__/
+pictures/
