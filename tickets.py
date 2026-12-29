@@ -41,17 +41,16 @@ def panel_embed(c):
 
 
 def with_pictures(c, main, banner="banner"):
-    """A picture above the text is its own embed; the other pictures sit on the main embed."""
+    """Add the uploaded pictures to one card: the banner goes above the text."""
     import pics  # pics -> core only, imported late to keep this module first
-    out = []
-    if pics.url(c.get(banner)):
-        out.append(discord.Embed(color=main.color).set_image(url=pics.url(c[banner])))
+    card = pics.Card.from_dict(main.to_dict())
+    card.banner = pics.url(c.get(banner))
     if banner == "banner":
         if pics.url(c.get("image")):
-            main.set_image(url=pics.url(c["image"]))
+            card.set_image(url=pics.url(c["image"]))
         if pics.url(c.get("thumbnail")):
-            main.set_thumbnail(url=pics.url(c["thumbnail"]))
-    return out + [main]
+            card.set_thumbnail(url=pics.url(c["thumbnail"]))
+    return [card]
 
 
 def panel_embeds(c):
@@ -127,7 +126,7 @@ async def open_ticket(i, key):
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
         import pics
         out = with_pictures(c, e, "inside_banner")
-        await channel.send(f"{i.user.mention} {staff.mention}", embeds=out, files=pics.files(out), view=CloseView(i.guild_id),
+        await channel.send(**pics.message(out, CloseView(i.guild_id), f"{i.user.mention} {staff.mention}"),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         await i.followup.send(f"Ticket created: {channel.mention}", ephemeral=True)
     finally:
@@ -152,7 +151,7 @@ class CloseView(discord.ui.View):
         import designs
         import pics
         out = designs.render(i.guild_id, "ticket_close")
-        await i.response.send_message(embeds=out, files=pics.files(out))
+        await i.response.send_message(**pics.message(out))
         log = i.guild.get_channel(c["log"] or 0)
         if log:
             await log.send(f"🔒 #{i.channel.name}: opened by <@{row[0]}>, closed by {i.user.mention}",
@@ -166,7 +165,10 @@ class CloseView(discord.ui.View):
 # ---------- Dashboard ----------
 class AdminView(discord.ui.View):
     async def interaction_check(self, i):
-        return i.user.guild_permissions.administrator
+        if i.user.guild_permissions.administrator:
+            return True
+        await i.response.send_message("Only administrators can use this.", ephemeral=True)
+        return False
 
 
 class TextModal(discord.ui.Modal):
@@ -196,7 +198,7 @@ def status(c):
 
 class TicketDashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = load(guild)
         for row, (key, label, types) in enumerate((("staff", "Staff role", None),
                 ("category", "Ticket category", [discord.ChannelType.category]),
@@ -280,7 +282,7 @@ class TicketDashboard(AdminView):
         try:
             import pics
             out = panel_embeds(c)
-            await i.channel.send(embeds=out, files=pics.files(out), view=panel_view(c))
+            await i.channel.send(**pics.message(out, panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and bot permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)

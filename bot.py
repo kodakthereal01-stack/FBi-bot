@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(".env")
 
+import answer
 import applications
 import builder
 import callsigns
@@ -95,7 +96,7 @@ def warrant_embeds(guild, nr):
 
 
 async def reply(i, out, **kwargs):
-    await i.response.send_message(embeds=out, files=pics.files(out), **kwargs)
+    await i.response.send_message(**pics.message(out), **kwargs)
 
 
 @warrant.command(name="view", description="View a warrant")
@@ -131,6 +132,11 @@ async def warrant_close(i: discord.Interaction, number: int):
 loa = app_commands.Group(name="loa", description="Leave of absence", guild_only=True)
 
 
+def loa_card(guild, nr, user, date_from, date_to, reason):
+    return designs.render(guild, "loa_request", number=nr, user=user, reason=reason,
+                          **{"from": date_from, "to": date_to})
+
+
 class LoaButton(discord.ui.DynamicItem[discord.ui.Button], template=r"loa:(?P<choice>yes|no):(?P<nr>\d+)"):
     def __init__(self, choice: str, nr: int, guild: int = None):
         self.choice, self.nr = choice, nr
@@ -151,9 +157,13 @@ class LoaButton(discord.ui.DynamicItem[discord.ui.Button], template=r"loa:(?P<ch
                   status, i.user.id, self.nr, i.guild_id)
         if not cur.rowcount:
             return await i.response.send_message("Already handled.", ephemeral=True)
-        out = pics.restore(i.message.embeds)
+        if i.message.flags.components_v2:
+            r = db_read("SELECT * FROM loa WHERE id=?", self.nr)[0]
+            out = loa_card(i.guild_id, r["id"], f"<@{r['user']}>", r["date_from"], r["date_to"], r["reason"])
+        else:
+            out = pics.restore(i.message.embeds)
         out[-1].add_field(name="Decision", value=f"{status} by {i.user.mention}", inline=False)
-        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=None)
+        await i.response.edit_message(**pics.update(i.message, out))
 
 
 @loa.command(name="request", description="Request leave (dates: DD-MM-YYYY)")
@@ -170,12 +180,11 @@ async def loa_request(i: discord.Interaction, date_from: str, date_to: str, reas
         return await i.response.send_message("No LOA channel set. An admin can set it in /dashboard.", ephemeral=True)
     nr = db_write("INSERT INTO loa(guild,user,date_from,date_to,reason) VALUES(?,?,?,?,?)",
              i.guild_id, i.user.id, date_from, date_to, reason).lastrowid
-    out = designs.render(i.guild_id, "loa_request", number=nr, user=i.user.mention, reason=reason,
-                         **{"from": date_from, "to": date_to})
+    out = loa_card(i.guild_id, nr, i.user.mention, date_from, date_to, reason)
     view = discord.ui.View(timeout=None)
     view.add_item(LoaButton("yes", nr, i.guild_id))
     view.add_item(LoaButton("no", nr, i.guild_id))
-    await channel.send(embeds=out, files=pics.files(out), view=view)
+    await channel.send(**pics.message(out, view))
     await i.response.send_message("Your request has been sent.", ephemeral=True)
 
 
@@ -203,7 +212,7 @@ def dashboard_embed(guild):
 
 class Dashboard(discord.ui.View):
     def __init__(self, guild):
-        super().__init__(timeout=600)
+        super().__init__(timeout=None)
         c = config(guild)
         on = c["modules"].split(",")
         modules = discord.ui.Select(
@@ -339,6 +348,9 @@ class FBIBot(commands.Bot):
     async def on_guild_join(self, guild):
         await self.sync_to(guild)
 
+    async def on_interaction(self, i):
+        await answer.watch(self, i)
+
     async def on_member_join(self, member):
         await welcome.on_join(member)
 
@@ -348,14 +360,14 @@ async def on_error(i: discord.Interaction, error: app_commands.AppCommandError):
         text = str(error) if "dashboard." in str(error) else "You do not have access to this command."
     else:
         print("Fejl:", repr(error))
-        text = "Something went wrong. Check the bot can access the channel."
-    send = i.followup.send if i.response.is_done() else i.response.send_message
-    await send(text, ephemeral=True)
+        text = answer.BROKE
+    await answer.tell(i, text)
 
 
 def make_bot(members=True):
     intents = discord.Intents.default()
     intents.members = members  # needed for welcome messages and join roles
+    answer.install()
     bot = FBIBot(command_prefix="!", intents=intents)
     bot.tree.error(on_error)
     return bot

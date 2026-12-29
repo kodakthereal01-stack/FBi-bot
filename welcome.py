@@ -25,7 +25,7 @@ async def send_welcome(member):
     for target in ([channel] if channel else []) + ([member] if c["dm"] else []):
         try:
             out = welcome_embeds(member)
-            await target.send(member.mention if target is channel else None, embeds=out, files=pics.files(out),
+            await target.send(**pics.message(out, None, member.mention if target is channel else None),
                               allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
         except discord.HTTPException as error:
             print("Welcome error:", error)
@@ -55,7 +55,7 @@ def status(guild, members_intent=True):
 
 class Dashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         channel = discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text], placeholder="Welcome channel",
                                            min_values=0, row=0)
         channel.callback = lambda i: self.change(i, channel=channel.values[0].id if channel.values else None)
@@ -87,4 +87,4 @@ class Dashboard(AdminView):
     @discord.ui.button(label="Test with me", style=discord.ButtonStyle.success, row=2)
     async def test(self, i, button):
         out = welcome_embeds(i.user)
-        await i.response.send_message("Preview:", embeds=out, files=pics.files(out), ephemeral=True)
+        await i.response.send_message(**pics.message(out, None, "Preview:"), ephemeral=True)

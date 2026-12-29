@@ -54,7 +54,7 @@ async def assign(i, member, name):
         return await i.response.send_message("That callsign is already taken.", ephemeral=True)
     out = designs.render(i.guild_id, "callsign_set", user=member.mention, by=i.user.mention,
                          callsign=discord.utils.escape_markdown(name))
-    await i.response.send_message(embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS)
+    await i.response.send_message(**pics.message(out), allowed_mentions=core.NO_PINGS)
     await rename(i, member, name)
 
 
@@ -71,13 +71,13 @@ def list_embeds(guild, search="", page=0):
 
 class Pages(discord.ui.View):
     def __init__(self, search="", page=0):
-        super().__init__(timeout=600)
+        super().__init__(timeout=None)
         self.search, self.page = search, page
 
     async def turn(self, i, step):
         self.page += step
         out = list_embeds(i.guild_id, self.search, self.page)[0]
-        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=self)
+        await i.response.edit_message(**pics.update(i.message, out, self))
 
     @discord.ui.button(label="Previous", emoji="◀️")
     async def previous(self, i, button):
@@ -91,7 +91,7 @@ class Pages(discord.ui.View):
 async def show_list(i, search="", private=False):
     out, pages = list_embeds(i.guild_id, search)
     extra = {"view": Pages(search)} if pages > 1 else {}
-    await i.response.send_message(embeds=out, files=pics.files(out), ephemeral=private, **extra)
+    await i.response.send_message(**pics.message(out, extra.get("view")), ephemeral=private)
 
 
 def ask_name(member):
@@ -107,7 +107,7 @@ async def panel_set(i, arg):
         return
     if not core.is_command(i):
         return await i.response.send_modal(ask_name(i.user))
-    view = discord.ui.View(timeout=300)
+    view = discord.ui.View(timeout=None)
     pick = discord.ui.UserSelect(placeholder="Who gets the callsign?")
 
     async def chosen(x):
@@ -161,5 +161,5 @@ async def callsign_list(i: discord.Interaction, search: str = ""):
 @core.access("callsigns", True)
 async def callsign_panel(i: discord.Interaction):
     out = designs.render(i.guild_id, "callsign_panel")
-    await i.channel.send(embeds=out, files=pics.files(out), view=designs.controls(i.guild_id, "callsign_panel"))
+    await i.channel.send(**pics.message(out, designs.controls(i.guild_id, "callsign_panel")))
     await i.response.send_message("Callsign panel posted.", ephemeral=True)

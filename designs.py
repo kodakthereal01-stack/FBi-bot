@@ -99,27 +99,23 @@ def fill(text, values):
 
 
 def embeds(guild, design, values=None):
-    """A picture above the text is its own embed; Discord only puts images under text."""
     values = values or {}
     c = core.config(guild)
     color = int((design.get("color") or c["color"]).lstrip("#"), 16)
-    out = []
-    banner, image, thumb = (fill(design.get(k), values) for k in ("banner", "image", "thumbnail"))
-    banner, image, thumb = pics.url(banner), pics.url(image), pics.url(thumb)
-    if banner:
-        out.append(discord.Embed(color=color).set_image(url=banner))
+    banner, image, thumb = (pics.url(fill(design.get(k), values)) for k in ("banner", "image", "thumbnail"))
     title, text = fill(design.get("title"), values)[:256], fill(design.get("text"), values)[:4096]
-    if title or text or image or thumb:
-        e = discord.Embed(title=title or None, description=text or None, color=color)
-        footer = design.get("footer") or c["footer"]
-        if footer and (title or text):
-            e.set_footer(text=fill(footer, values)[:2048])
-        if image:
-            e.set_image(url=image)
-        if thumb:
-            e.set_thumbnail(url=thumb)
-        out.append(e)
-    return out
+    if not (title or text or banner or image or thumb):
+        return []
+    e = pics.Card(title=title or None, description=text or None, color=color)
+    e.banner = banner
+    footer = design.get("footer") or c["footer"]
+    if footer and (title or text):
+        e.set_footer(text=fill(footer, values)[:2048])
+    if image:
+        e.set_image(url=image)
+    if thumb:
+        e.set_thumbnail(url=thumb)
+    return [e]
 
 
 def render(guild, key, **values):
@@ -165,8 +161,10 @@ class ControlSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"ctlsel
 
     async def callback(self, i):
         await run(i, self.panel, self.item.values[0], self.arg)
-        if self.panel != "deploy_vote" and not self.arg and not i.message.flags.ephemeral:
-            await i.message.edit(view=controls(i.guild_id, self.panel, self.arg))
+        if self.panel in ("shift_panel", "callsign_panel") and not self.arg and not i.message.flags.ephemeral:
+            quota = core.duration(core.get_data(i.guild_id, "shifts", {"quota": 180})["quota"] * 60)
+            out = render(i.guild_id, self.panel, quota=quota)
+            await i.message.edit(**pics.update(i.message, out, controls(i.guild_id, self.panel)))
 
 
 def controls(guild, panel, arg=0, on_break=False):
@@ -219,7 +217,7 @@ def sample_embeds(i, key):
 
 def mock(view):
     """A copy of a view that looks the same but does nothing when used."""
-    copy = discord.ui.View(timeout=900)
+    copy = discord.ui.View(timeout=None)
 
     async def answer(i):
         await i.response.send_message("This is only a preview.", ephemeral=True)
@@ -237,11 +235,10 @@ def mock(view):
 
 
 async def show(i, content, out, view=None):
-    extra = {"view": mock(view)} if view and view.children else {}
-    if not (content or out or extra):
+    view = mock(view) if view and view.children else None
+    if not (content or out or view):
         content = "Nothing to show yet."
-    await i.response.send_message(content, embeds=out, files=pics.files(out), ephemeral=True,
-                                  allowed_mentions=core.NO_PINGS, **extra)
+    await i.response.send_message(**pics.message(out, view, content), ephemeral=True, allowed_mentions=core.NO_PINGS)
 
 
 async def preview(i, key):
@@ -272,7 +269,7 @@ def preview_text(key):
 
 class Editor(AdminView):
     def __init__(self, guild, key):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         self.key = key
         if key not in PANELS:
             self.remove_item(self.mode)
@@ -293,8 +290,7 @@ class Editor(AdminView):
         save(i.guild_id, self.key, new)
         try:
             out = sample_embeds(i, self.key)
-            await pics.edit(i, content=preview_text(self.key), view=Editor(i.guild_id, self.key), embeds=out,
-                            attachments=pics.files(out))
+            await pics.edit(i, **pics.update(i.message, out, Editor(i.guild_id, self.key), preview_text(self.key)))
         except discord.HTTPException:
             save(i.guild_id, self.key, old)
             await i.followup.send("Discord rejected that. Check the picture links and emoji.", ephemeral=True)
@@ -347,14 +343,13 @@ class Editor(AdminView):
 
 async def open_editor(i, key):
     out = sample_embeds(i, key)
-    await i.response.send_message(preview_text(key), embeds=out, files=pics.files(out),
-                                  view=Editor(i.guild_id, key), ephemeral=True)
+    await i.response.send_message(**pics.message(out, Editor(i.guild_id, key), preview_text(key)), ephemeral=True)
 
 
 class Picker(AdminView):
     """Dropdown of messages to edit."""
     def __init__(self, keys=tuple(DEFAULTS)):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         pick = discord.ui.Select(placeholder="Choose a message to edit", options=[
             discord.SelectOption(label=DEFAULTS[k]["name"], value=k) for k in keys])
         pick.callback = lambda i: open_editor(i, pick.values[0])

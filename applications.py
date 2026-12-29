@@ -29,6 +29,9 @@ def setup(connection, is_enabled):
     CREATE TABLE IF NOT EXISTS applications(id INTEGER PRIMARY KEY, guild INT, user INT, type INT,
       status TEXT DEFAULT 'Pending');
     """)
+    if "answers" not in [r[1] for r in db.execute("PRAGMA table_info(applications)")]:
+        with db:
+            db.execute("ALTER TABLE applications ADD COLUMN answers TEXT")
 
 
 def load(guild):
@@ -78,12 +81,22 @@ class Questions(discord.ui.Modal):
             return await i.response.send_message("Please start the application again.", ephemeral=True)
         answers += [(b.label, b.value) for b in self.boxes]
         if len(self.t["questions"]) > len(answers):
-            view = discord.ui.View(timeout=900)
+            view = discord.ui.View(timeout=None)
             button = discord.ui.Button(label="Continue", style=discord.ButtonStyle.primary)
             button.callback = lambda x: start(x, self.t["id"], self.page + 1)
             view.add_item(button)
             return await i.response.send_message("Saved. Continue to the next page.", view=view, ephemeral=True)
         await submit(i, self.t, drafts.pop(self.who))
+
+
+def review_card(guild, nr, position, user, answers):
+    c = load(guild)
+    out = designs.render(guild, "app_review", number=nr, position=position, user=user)
+    if not out or not (out[-1].title or out[-1].description):
+        out = [pics.Card(title=f"Application #{nr}: {position}"[:100], color=int(c["color"], 16))]
+    for question, answer in answers:
+        out[-1].add_field(name=question, value=answer, inline=False)
+    return out
 
 
 async def submit(i, t, answers):
@@ -95,19 +108,14 @@ async def submit(i, t, answers):
         return await i.response.send_message("You already have a pending application.", ephemeral=True)
     await i.response.defer(ephemeral=True)
     with db:
-        nr = db.execute("INSERT INTO applications(guild,user,type) VALUES(?,?,?)",
-                        (i.guild_id, i.user.id, t["id"])).lastrowid
-    out = designs.render(i.guild_id, "app_review", number=nr, position=t["label"], user=i.user.mention)
-    if not out or not (out[-1].title or out[-1].description):
-        out.append(discord.Embed(title=f"Application #{nr}: {t['label']}"[:100], color=int(c["color"], 16)))
-    e = out[-1]  # the answers go under the text
-    for question, answer in answers:
-        e.add_field(name=question, value=answer, inline=False)
+        nr = db.execute("INSERT INTO applications(guild,user,type,answers) VALUES(?,?,?,?)",
+                        (i.guild_id, i.user.id, t["id"], json.dumps(answers))).lastrowid
+    out = review_card(i.guild_id, nr, t.get("label", "Application"), i.user.mention, answers)
     view = discord.ui.View(timeout=None)
     view.add_item(Review("accept", nr, i.guild_id))
     view.add_item(Review("deny", nr, i.guild_id))
     try:
-        await channel.send(embeds=out, files=pics.files(out), view=view)
+        await channel.send(**pics.message(out, view))
     except discord.HTTPException:
         with db:
             db.execute("DELETE FROM applications WHERE id=?", (nr,))
@@ -144,7 +152,7 @@ class Review(discord.ui.DynamicItem[discord.ui.Button], template=r"app:(?P<what>
 async def decide(i, message, what, nr, reason):
     status = "Accepted" if what == "accept" else "Denied"
     await i.response.defer(ephemeral=True)
-    row = db.execute("SELECT user, type FROM applications WHERE id=? AND guild=?", (nr, i.guild_id)).fetchone()
+    row = db.execute("SELECT user, type, answers FROM applications WHERE id=? AND guild=?", (nr, i.guild_id)).fetchone()
     with db:
         changed = db.execute("UPDATE applications SET status=? WHERE id=? AND guild=? AND status='Pending'",
                              (status, nr, i.guild_id)).rowcount
@@ -166,15 +174,19 @@ async def decide(i, message, what, nr, reason):
             notes.append("Could not DM the applicant.")
     except discord.HTTPException:
         notes.append("The applicant is no longer in the server.")
-    out = pics.restore(message.embeds)
+    if message.flags.components_v2:
+        out = review_card(i.guild_id, nr, t.get("label", "Application"), f"<@{row[0]}>", json.loads(row[2] or "[]"))
+    else:
+        out = pics.restore(message.embeds)
     e = out[-1]
     e.title = f"{e.title or 'Application'} [{status}]"[:256]
     e.set_footer(text=f"{status} by {i.user.display_name}" + (f": {reason}" if reason else "")[:150])
     try:
-        await message.edit(embeds=out, attachments=pics.files(out), view=None)
+        await message.edit(**pics.update(message, out))
     except discord.HTTPException:
         # embed too long with the decision added: just remove the buttons
-        await message.edit(view=None)
+        if not message.flags.components_v2:
+            await message.edit(view=None)
     await i.followup.send(" ".join([f"{status}."] + notes), ephemeral=True)
 
 
@@ -238,7 +250,7 @@ def status(c):
 
 class AppDashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = load(guild)
         channel = discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text], placeholder="Review channel", row=0)
         channel.callback = lambda i: self.change(i, channel=channel.values[0].id)
@@ -301,7 +313,7 @@ class AppDashboard(AdminView):
             return await i.response.send_message("Choose a review channel and add a position first.", ephemeral=True)
         try:
             out = with_pictures(c, embed(c))
-            await i.channel.send(embeds=out, files=pics.files(out), view=panel_view(c))
+            await i.channel.send(**pics.message(out, panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)
@@ -309,7 +321,7 @@ class AppDashboard(AdminView):
 
 class TypeEditor(AdminView):
     def __init__(self, guild, key):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         self.key = key
         role = discord.ui.RoleSelect(placeholder="Role given when accepted", min_values=0, row=0)
         role.callback = lambda i: self.change(i, role=role.values[0].id if role.values else None)
