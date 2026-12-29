@@ -34,6 +34,16 @@ def files(embeds):
     return [discord.File(os.path.join(FOLDER, n), filename=n) for n in names]
 
 
+def restore(embeds):
+    """Point embeds read back from Discord at our uploads again, so editing doesn't show a picture twice."""
+    for e in embeds:
+        for link, put in ((e.image.url, e.set_image), (e.thumbnail.url, e.set_thumbnail)):
+            name = (link or "").split("?")[0].rsplit("/", 1)[-1]
+            if name and url(f"file:{name}"):
+                put(url=url(f"file:{name}"))
+    return embeds
+
+
 async def save(attachment):
     kind = TYPES.get((attachment.content_type or "").split(";")[0])
     if not kind or attachment.size > LIMIT:

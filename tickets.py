@@ -127,7 +127,7 @@ async def open_ticket(i, key):
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
         import pics
         out = with_pictures(c, e, "inside_banner")
-        await channel.send(f"{i.user.mention} {staff.mention}", embeds=out, files=pics.files(out), view=CloseView(),
+        await channel.send(f"{i.user.mention} {staff.mention}", embeds=out, files=pics.files(out), view=CloseView(i.guild_id),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         await i.followup.send(f"Ticket created: {channel.mention}", ephemeral=True)
     finally:
@@ -135,8 +135,12 @@ async def open_ticket(i, key):
 
 
 class CloseView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, guild=None):
         super().__init__(timeout=None)
+        if guild:
+            import designs  # designs imports this module
+            label, emoji, style = designs.control_info(designs.load(guild, "ticket_close"), "ticket_close", "close")
+            self.close.label, self.close.emoji, self.close.style = label, emoji or None, STYLES[style]
 
     @discord.ui.button(label="Close ticket", emoji="🔒", style=discord.ButtonStyle.danger, custom_id="ticket:close")
     async def close(self, i, button):
@@ -145,7 +149,10 @@ class CloseView(discord.ui.View):
         staff = i.user.guild_permissions.administrator or any(r.id == c["staff"] for r in i.user.roles)
         if not row or not (staff or i.user.id == row[0]):
             return await i.response.send_message("You cannot close this ticket.", ephemeral=True)
-        await i.response.send_message("Closing in 5 seconds...")
+        import designs
+        import pics
+        out = designs.render(i.guild_id, "ticket_close")
+        await i.response.send_message(embeds=out, files=pics.files(out))
         log = i.guild.get_channel(c["log"] or 0)
         if log:
             await log.send(f"🔒 #{i.channel.name}: opened by <@{row[0]}>, closed by {i.user.mention}",

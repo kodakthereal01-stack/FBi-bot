@@ -1,5 +1,6 @@
 """Editable messages (text, color, pictures) and panel controls (buttons or dropdown)."""
 import re
+import time
 
 import discord
 
@@ -38,7 +39,31 @@ DEFAULTS = {
                           "{host} {info}"),
     "welcome": message("Welcome message", "👋 Welcome to {server}", "Welcome {user}! You are member #{count}.",
                        "{user} {name} {server} {count}. Thumbnail can be {avatar}", thumbnail="{avatar}"),
+    "shift_log_start": message("Channel post: shift started", "🟢 Shift started",
+                               "{user}{callsign} started a shift at {time}", "{user} {callsign} {time}"),
+    "shift_log_end": message("Channel post: shift ended", "🔴 Shift ended",
+                             "{user}{callsign} ended their shift\nStarted: {started}\nOn duty: **{worked}** (breaks: {breaks})\n"
+                             "This week: **{week}** of {quota}",
+                             "{user} {callsign} {time} {started} {worked} {breaks} {week} {quota} {left}"),
+    "shift_status": message("Shift manager (timer card)", "⏱️ Shift manager",
+                            "{user}{callsign}\n{state}\n\nThis week: **{week}** of {quota}\n{bar}\n{left}",
+                            "{user} {callsign} {state} {week} {quota} {bar} {left}"),
+    "shift_active": message("On duty list", "Agents on duty", "{list}", "{list}"),
+    "shift_top": message("Shift leaderboard", "🏆 Top 10 shift time", "{list}", "{list}"),
+    "warrant": message("Warrant", "🚨 Warrant #{number}: {suspect}",
+                       "**Charge:** {charge}\n**Details:** {details}\n**Priority:** {priority}\n**Status:** {status}\n"
+                       "**Issued by:** {issuer} {date}",
+                       "{number} {suspect} {charge} {details} {priority} {status} {issuer} {date}"),
+    "warrant_list": message("Warrant list", "Active warrants", "{list}", "{list}"),
+    "loa_request": message("LOA request", "📅 LOA request #{number}",
+                           "{user}\n**From:** {from}\n**To:** {to}\n**Reason:** {reason}",
+                           "{number} {user} {from} {to} {reason}"),
+    "loa_list": message("LOA list", "LOA", "{list}", "{list}"),
+    "ticket_close": message("Closing a ticket", "🔒 Closing ticket", "Closing in 5 seconds..."),
+    "app_review": message("Application to review", "Application #{number}: {position}", "{user}",
+                          "{number} {position} {user}"),
 }
+PANELS = ("shift_panel", "callsign_panel", "deploy_vote")  # these can be buttons or a dropdown
 
 # control id -> (label, emoji, color)
 CONTROLS = {
@@ -49,6 +74,9 @@ CONTROLS = {
                        "remove": ("Remove mine", "🗑️", "red")},
     "deploy_vote": {"yes": ("I'm attending", "✅", "green"), "no": ("Not attending", "✖️", "grey"),
                     "start": ("Start deployment", "🚨", "blue"), "cancel": ("Cancel vote", "🛑", "red")},
+    "loa_request": {"yes": ("Approve", "", "green"), "no": ("Deny", "", "red")},
+    "ticket_close": {"close": ("Close ticket", "🔒", "red")},
+    "app_review": {"accept": ("Accept", "", "green"), "deny": ("Deny", "", "red")},
 }
 HANDLERS = {}  # (panel, action) -> async function(interaction, arg)
 
@@ -132,24 +160,80 @@ class ControlSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"ctlsel
 
     async def callback(self, i):
         await run(i, self.panel, self.item.values[0], self.arg)
-        if self.panel != "deploy_vote" and not i.message.flags.ephemeral:
+        if self.panel != "deploy_vote" and not self.arg and not i.message.flags.ephemeral:
             await i.message.edit(view=controls(i.guild_id, self.panel, self.arg))
 
 
-def controls(guild, panel, arg=0):
+def controls(guild, panel, arg=0, on_break=False):
     design = load(guild, panel)
+    # "End break" is only offered to someone who is on break
+    actions = [a for a in CONTROLS[panel] if on_break or (panel, a) != ("shift_panel", "resume")]
     view = discord.ui.View(timeout=None)
     if design.get("mode") == "dropdown":
         options = []
-        for action in CONTROLS[panel]:
+        for action in actions:
             label, emoji, _ = control_info(design, panel, action)
             options.append(discord.SelectOption(label=label, value=action, emoji=emoji or None))
         view.add_item(ControlSelect(panel, arg, discord.ui.Select(
             custom_id=f"ctlsel:{panel}:{arg}", placeholder="Choose an action...", options=options)))
     else:
-        for action in CONTROLS[panel]:
+        for action in actions:
             view.add_item(Control(panel, action, arg, *control_info(design, panel, action)))
     return view
+
+
+# ---------- Previews ----------
+def samples(i):
+    """Example values, so a preview looks like the real message."""
+    now = int(time.time())
+    me = i.user.mention
+    return {"user": me, "name": i.user.display_name, "server": i.guild.name, "count": i.guild.member_count,
+            "avatar": i.user.display_avatar.url, "callsign": " [A-12]", "by": me, "host": me, "issuer": me,
+            "time": f"<t:{now}:t>", "started": f"<t:{now - 7500}:t>", "date": f"<t:{now}:d>", "break": "0h 10m",
+            "breaks": "0h 10m", "worked": "1h 55m", "week": "1h 55m", "quota": "3h 0m", "left": "1h 5m left",
+            "bar": "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜", "state": f"🟢 **On duty**, started <t:{now - 6900}:R>",
+            "info": "SSU at the main station", "votes": 3, "needed": 5, "voters": me, "number": 12,
+            "suspect": "John Doe", "charge": "Bank robbery", "details": "Last seen downtown", "priority": "High",
+            "status": "Active", "from": "01-01-2027", "to": "07-01-2027", "reason": "Vacation",
+            "position": "Special Agent", "list": f"**A-12** {me}", "total": 1}
+
+
+def sample_embeds(i, key):
+    values = samples(i)
+    if key == "callsign_set":
+        values["callsign"] = "A-12"
+    return embeds(i.guild_id, load(i.guild_id, key), values)
+
+
+def mock(view):
+    """A copy of a view that looks the same but does nothing when used."""
+    copy = discord.ui.View(timeout=900)
+
+    async def answer(i):
+        await i.response.send_message("This is only a preview.", ephemeral=True)
+    for child in view.children:
+        item = getattr(child, "item", child)
+        if isinstance(item, discord.ui.Button):
+            new = discord.ui.Button(label=item.label, emoji=item.emoji, url=item.url,
+                                    style=item.style)
+        else:
+            new = discord.ui.Select(placeholder=item.placeholder, options=list(item.options))
+        if not getattr(new, "url", None):
+            new.callback = answer
+        copy.add_item(new)
+    return copy
+
+
+async def show(i, content, out, view=None):
+    extra = {"view": mock(view)} if view and view.children else {}
+    if not (content or out or extra):
+        content = "Nothing to show yet."
+    await i.response.send_message(content, embeds=out, files=pics.files(out), ephemeral=True,
+                                  allowed_mentions=core.NO_PINGS, **extra)
+
+
+async def preview(i, key):
+    await show(i, None, sample_embeds(i, key), controls(i.guild_id, key) if key in CONTROLS else None)
 
 
 # ---------- Editor ----------
@@ -178,8 +262,9 @@ class Editor(AdminView):
     def __init__(self, guild, key):
         super().__init__(timeout=900)
         self.key = key
-        if key not in CONTROLS:
+        if key not in PANELS:
             self.remove_item(self.mode)
+        if key not in CONTROLS:
             return
         design = load(guild, key)
         pick = discord.ui.Select(placeholder="Rename or recolor a button", row=1, options=[
@@ -195,7 +280,7 @@ class Editor(AdminView):
             return await send("A message needs a title, text or picture.", ephemeral=True)
         save(i.guild_id, self.key, new)
         try:
-            out = embeds(i.guild_id, load(i.guild_id, self.key))
+            out = sample_embeds(i, self.key)
             await pics.edit(i, content=preview_text(self.key), view=Editor(i.guild_id, self.key), embeds=out,
                             attachments=pics.files(out))
         except discord.HTTPException:
@@ -243,9 +328,13 @@ class Editor(AdminView):
         core.db_write("DELETE FROM store WHERE guild=? AND key=?", i.guild_id, f"design:{self.key}")
         await self.update(i)
 
+    @discord.ui.button(label="Preview", emoji="👁️", style=discord.ButtonStyle.success, row=0)
+    async def look(self, i, button):
+        await preview(i, self.key)
+
 
 async def open_editor(i, key):
-    out = embeds(i.guild_id, load(i.guild_id, key))
+    out = sample_embeds(i, key)
     await i.response.send_message(preview_text(key), embeds=out, files=pics.files(out),
                                   view=Editor(i.guild_id, key), ephemeral=True)
 
