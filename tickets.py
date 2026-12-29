@@ -9,7 +9,7 @@ STYLES = {"blue": discord.ButtonStyle.primary, "grey": discord.ButtonStyle.secon
           "green": discord.ButtonStyle.success, "red": discord.ButtonStyle.danger}
 DEFAULT = {"title": "🎫 FBI Support", "description": "Choose a category to open a ticket.", "color": "0B2A5B",
            "placeholder": "Choose a category...", "welcome": "Describe your case and an agent will help you.",
-           "mode": "buttons", "staff": None, "category": None, "log": None, "next": 3,
+           "mode": "buttons", "staff": None, "banner": "", "image": "", "thumbnail": "", "inside_banner": "", "category": None, "log": None, "next": 3,
            "options": [{"id": 1, "label": "General Support", "emoji": "❓", "description": "Questions", "style": "blue"},
                        {"id": 2, "label": "Report", "emoji": "🚨", "description": "Report a person", "style": "red"}]}
 db = None          # set by setup()
@@ -38,6 +38,23 @@ def save(guild, data):
 
 def panel_embed(c):
     return discord.Embed(title=c["title"], description=c["description"], color=int(c["color"], 16))
+
+
+def with_pictures(c, main, banner="banner"):
+    """A picture above the text is its own embed; the other pictures sit on the main embed."""
+    out = []
+    if c.get(banner):
+        out.append(discord.Embed(color=main.color).set_image(url=c[banner]))
+    if banner == "banner":
+        if c.get("image"):
+            main.set_image(url=c["image"])
+        if c.get("thumbnail"):
+            main.set_thumbnail(url=c["thumbnail"])
+    return out + [main]
+
+
+def panel_embeds(c):
+    return with_pictures(c, panel_embed(c))
 
 
 # ---------- Panel ----------
@@ -107,7 +124,8 @@ async def open_ticket(i, key):
         with db:
             db.execute("INSERT INTO tickets VALUES(?,?,?)", (channel.id, i.guild_id, i.user.id))
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
-        await channel.send(f"{i.user.mention} {staff.mention}", embed=e, view=CloseView(),
+        await channel.send(f"{i.user.mention} {staff.mention}", embeds=with_pictures(c, e, "inside_banner"),
+                           view=CloseView(),
                            allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         await i.followup.send(f"Ticket created: {channel.mention}", ephemeral=True)
     finally:
@@ -235,13 +253,26 @@ class TicketDashboard(AdminView):
     async def mode(self, i, button):
         await self.change(i, mode="dropdown" if load(i.guild_id)["mode"] == "buttons" else "buttons")
 
+    @discord.ui.button(label="Pictures", emoji="🖼️", row=4)
+    async def pictures(self, i, button):
+        import designs  # designs imports this module
+        c = load(i.guild_id)
+
+        async def done(i, v):
+            error = designs.check(v)
+            if error:
+                return await i.response.send_message(error, ephemeral=True)
+            await self.change(i, **v)
+        await i.response.send_modal(TextModal("Pictures", designs.picture_fields(c) + [
+            ("inside_banner", "Picture at the top of new tickets", c["inside_banner"], 1000, False)], done))
+
     @discord.ui.button(label="Send panel here", style=discord.ButtonStyle.success, row=4)
     async def send(self, i, button):
         c = load(i.guild_id)
         if not c["options"] or not c["staff"]:
             return await i.response.send_message("Choose a staff role and add an option first.", ephemeral=True)
         try:
-            await i.channel.send(embed=panel_embed(c), view=panel_view(c))
+            await i.channel.send(embeds=panel_embeds(c), view=panel_view(c))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and bot permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)

@@ -1,8 +1,6 @@
 import os
 import re
-import sqlite3
 import time
-from contextvars import ContextVar
 from datetime import datetime
 
 import discord
@@ -10,26 +8,29 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
-import applications
-import tickets
-
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(".env")
-TOKEN = os.getenv("DISCORD_TOKEN")
-BLUE = 0x0B2A5B
-NO_PINGS = discord.AllowedMentions.none()
-MODULES = {"shifts": "Shifts", "warrants": "Warrants", "loa": "LOA", "say": "Messages", "embeds": "Embeds", "callsigns": "Callsigns", "tickets": "Tickets", "applications": "Applications"}
 
-db = sqlite3.connect(os.path.join(os.getenv("RAILWAY_VOLUME_MOUNT_PATH", "."), "fbi_v2.db"))
-db.row_factory = sqlite3.Row
+import applications
+import builder
+import callsigns
+import core
+import deploy
+import designs
+import shifts
+import tickets
+import welcome
+from core import (MODULES, access, config, db, db_read, db_write, is_command, make_embed)
+
+TOKEN = os.getenv("DISCORD_TOKEN")
+
 db.executescript("""
-CREATE TABLE IF NOT EXISTS shifts(id INTEGER PRIMARY KEY, guild INT, user INT, start INT, stop INT);
 CREATE TABLE IF NOT EXISTS warrants(id INTEGER PRIMARY KEY, guild INT, suspect TEXT, charge TEXT,
   details TEXT, priority TEXT, active INT DEFAULT 1, issued_by INT, time INT, closed_by INT);
 CREATE TABLE IF NOT EXISTS loa(id INTEGER PRIMARY KEY, guild INT, user INT, date_from TEXT, date_to TEXT,
   reason TEXT, status TEXT DEFAULT 'Pending', handled_by INT);
 CREATE TABLE IF NOT EXISTS settings(guild INTEGER PRIMARY KEY,
-  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications',
+  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications,deployments,welcome',
   agent_role INT, command_role INT, loa_channel INT, log_channel INT);
 CREATE TABLE IF NOT EXISTS callsigns(guild INT, user INT, callsign TEXT COLLATE NOCASE,
   PRIMARY KEY(guild, user), UNIQUE(guild, callsign));
@@ -49,166 +50,15 @@ if db.execute("PRAGMA user_version").fetchone()[0] < 3:
     with db:
         db.execute("UPDATE settings SET modules=modules||',applications' WHERE modules NOT LIKE '%applications%'")
         db.execute("PRAGMA user_version=3")
-applications.setup(db, lambda g: "applications" in config(g)["modules"].split(","))
-current = ContextVar("current_settings", default=None)
-tickets.setup(db, lambda g: "tickets" in config(g)["modules"].split(","))
-
-
-def db_write(sql, *args):
+if db.execute("PRAGMA user_version").fetchone()[0] < 4:
     with db:
-        return db.execute(sql, args)
-
-
-def db_read(sql, *args):
-    return db.execute(sql, args).fetchall()
-
-
-# ---------- Settings and access ----------
-def config(guild):
-    db_write("INSERT OR IGNORE INTO settings(guild) VALUES(?)", guild)
-    c = db_read("SELECT * FROM settings WHERE guild=?", guild)[0]
-    current.set(c)
-    return c
-
-
-def has_role(user, *roles):
-    return user.guild_permissions.administrator or any(r.id in roles for r in user.roles)
-
-
-def is_command(i):
-    return has_role(i.user, config(i.guild_id)["command_role"])
-
-
-def access(module, command_only=False):
-    def check(i):
-        c = config(i.guild_id)
-        if module not in c["modules"].split(","):
-            raise app_commands.CheckFailure(f"{MODULES[module]} is turned off in the dashboard.")
-        roles = [c["command_role"]] if command_only else [c["command_role"], c["agent_role"]]
-        return has_role(i.user, *roles)
-    return app_commands.check(check)
-
-
-def duration(sek):
-    return f"{sek // 3600}h {sek % 3600 // 60}m"
-
-
-def make_embed(titel, text=None):
-    e = discord.Embed(title=titel, description=text, color=int(current.get()["color"], 16) if current.get() else BLUE, timestamp=discord.utils.utcnow())
-    e.set_footer(text=current.get()["footer"] if current.get() else "FBI Roleplay")
-    return e
-
-
-async def log(guild, embed):
-    channel = guild.get_channel(config(guild.id)["log_channel"] or 0)
-    if channel:
-        try:
-            await channel.send(embed=embed)
-        except discord.HTTPException as error:
-            print("Log error:", error)
-
-
-# ---------- Callsigns ----------
-callsign = app_commands.Group(name="callsign", description="Callsign system", guild_only=True)
-
-
-def tag(guild, user):
-    """Callsign shown next to a name in the shift system."""
-    name = get_callsign(guild, user)
-    on = "callsigns" in config(guild)["modules"].split(",")
-    return f" [{discord.utils.escape_markdown(name)}]" if name and on else ""
-
-
-def get_callsign(guild, user):
-    r = db_read("SELECT callsign FROM callsigns WHERE guild=? AND user=?", guild, user)
-    return r[0]["callsign"] if r else None
-
-
-@callsign.command(name="set", description="Set your callsign (command staff can set for others)")
-@access("callsigns")
-async def callsign_set(i: discord.Interaction, name: app_commands.Range[str, 1, 20], member: discord.Member = None):
-    member = member or i.user
-    if member.id != i.user.id and not is_command(i):
-        return await i.response.send_message("Only command staff can change others' callsigns.", ephemeral=True)
-    try:
-        db_write("INSERT INTO callsigns(guild,user,callsign) VALUES(?,?,?) "
-                 "ON CONFLICT(guild,user) DO UPDATE SET callsign=excluded.callsign", i.guild_id, member.id, name)
-    except sqlite3.IntegrityError:
-        return await i.response.send_message("That callsign is already taken.", ephemeral=True)
-    await i.response.send_message(f"✅ {member.mention} now has callsign **{discord.utils.escape_markdown(name)}**",
-                                  allowed_mentions=NO_PINGS)
-
-
-@callsign.command(name="remove", description="Remove a callsign")
-@access("callsigns")
-async def callsign_remove(i: discord.Interaction, member: discord.Member = None):
-    member = member or i.user
-    if member.id != i.user.id and not is_command(i):
-        return await i.response.send_message("Only command staff can remove others' callsigns.", ephemeral=True)
-    cur = db_write("DELETE FROM callsigns WHERE guild=? AND user=?", i.guild_id, member.id)
-    await i.response.send_message("Callsign removed." if cur.rowcount else "No callsign to remove.", ephemeral=True)
-
-
-@callsign.command(name="list", description="See all callsigns")
-@access("callsigns")
-async def callsign_list(i: discord.Interaction, search: str = ""):
-    r = db_read("SELECT * FROM callsigns WHERE guild=? AND callsign LIKE ? ORDER BY callsign",
-                i.guild_id, f"%{search}%")
-    text = "\n".join(f"**{discord.utils.escape_markdown(c['callsign'])}** <@{c['user']}>" for c in r[:40])
-    if len(r) > 40:
-        text += f"\n…and {len(r) - 40} more. Use search."
-    await i.response.send_message(embed=make_embed("Callsigns", text or "None found."))
-
-
-# ---------- Shifts ----------
-shift = app_commands.Group(name="shift", description="Shift system", guild_only=True)
-
-
-def active_shift(i):
-    r = db_read("SELECT * FROM shifts WHERE guild=? AND user=? AND stop IS NULL", i.guild_id, i.user.id)
-    return r[0] if r else None
-
-
-@shift.command(name="start", description="Start your shift")
-@access("shifts")
-async def shift_start(i: discord.Interaction):
-    if active_shift(i):
-        return await i.response.send_message("You are already on shift.", ephemeral=True)
-    now = int(time.time())
-    db_write("INSERT INTO shifts(guild,user,start) VALUES(?,?,?)", i.guild_id, i.user.id, now)
-    e = make_embed("🟢 Shift started", f"{i.user.mention}{tag(i.guild_id, i.user.id)} went on duty <t:{now}:t>")
-    await i.response.send_message(embed=e)
-    await log(i.guild, e)
-
-
-@shift.command(name="end", description="End your shift")
-@access("shifts")
-async def shift_end(i: discord.Interaction):
-    v = active_shift(i)
-    if not v:
-        return await i.response.send_message("You are not on shift.", ephemeral=True)
-    now = int(time.time())
-    db_write("UPDATE shifts SET stop=? WHERE id=?", now, v["id"])
-    e = make_embed("🔴 Shift ended", f"{i.user.mention} was on duty for **{duration(now - v['start'])}**")
-    await i.response.send_message(embed=e)
-    await log(i.guild, e)
-
-
-@shift.command(name="active", description="See who is on duty")
-@access("shifts")
-async def shift_active(i: discord.Interaction):
-    r = db_read("SELECT * FROM shifts WHERE guild=? AND stop IS NULL ORDER BY start", i.guild_id)
-    text = "\n".join(f"<@{v['user']}>{tag(i.guild_id, v['user'])} since <t:{v['start']}:R>" for v in r[:40])
-    await i.response.send_message(embed=make_embed("Agents on duty", text or "Nobody is on duty."))
-
-
-@shift.command(name="leaderboard", description="Total shift time")
-@access("shifts")
-async def shift_top(i: discord.Interaction):
-    r = db_read("SELECT user, SUM(stop-start) AS total FROM shifts WHERE guild=? AND stop IS NOT NULL "
-             "GROUP BY user ORDER BY total DESC LIMIT 10", i.guild_id)
-    text = "\n".join(f"**{n}.** <@{v['user']}>: {duration(v['total'])}" for n, v in enumerate(r, 1))
-    await i.response.send_message(embed=make_embed("🏆 Top 10 shift time", text or "No shifts yet."))
+        db.execute("UPDATE settings SET modules=modules||',deployments,welcome' WHERE modules NOT LIKE '%deployments%'")
+        db.execute("PRAGMA user_version=4")
+core.setup_store()
+shifts.setup()
+deploy.setup()
+applications.setup(db, lambda g: core.module_on(g, "applications"))
+tickets.setup(db, lambda g: core.module_on(g, "tickets"))
 
 
 # ---------- Warrants ----------
@@ -330,42 +180,6 @@ async def loa_view(i: discord.Interaction):
     await i.response.send_message(embed=make_embed("LOA", text or "No LOA."), ephemeral=True)
 
 
-# ---------- Messages and embeds ----------
-@app_commands.command(name="say", description="Send a message as the bot")
-@app_commands.guild_only()
-@access("say", True)
-async def say(i: discord.Interaction, channel: discord.TextChannel, text: app_commands.Range[str, 1, 2000]):
-    await channel.send(text, allowed_mentions=NO_PINGS)
-    await i.response.send_message(f"Sent in {channel.mention}", ephemeral=True)
-
-
-class EmbedModal(discord.ui.Modal, title="Create embed"):
-    titel = discord.ui.TextInput(label="Title", max_length=256)
-    text = discord.ui.TextInput(label="Text", style=discord.TextStyle.paragraph, max_length=4000)
-    farve = discord.ui.TextInput(label="Color (hex, e.g. 0B2A5B)", required=False, max_length=7)
-    billede = discord.ui.TextInput(label="Image URL", required=False)
-
-    def __init__(self, channel):
-        super().__init__()
-        self.channel = channel
-
-    async def on_submit(self, i: discord.Interaction):
-        e = make_embed(self.titel.value, self.text.value)
-        if re.fullmatch(r"#?[0-9a-fA-F]{6}", self.farve.value):
-            e.color = int(self.farve.value.lstrip("#"), 16)
-        if self.billede.value.startswith("https://"):
-            e.set_image(url=self.billede.value)
-        await self.channel.send(embed=e)
-        await i.response.send_message("Embed sent.", ephemeral=True)
-
-
-@app_commands.command(name="embed", description="Build and send an embed")
-@app_commands.guild_only()
-@access("embeds", True)
-async def embed_cmd(i: discord.Interaction, channel: discord.TextChannel):
-    await i.response.send_modal(EmbedModal(channel))
-
-
 # ---------- Dashboard ----------
 def dashboard_embed(guild):
     c = config(guild)
@@ -438,6 +252,25 @@ class Home(tickets.AdminView):
             ("color", "Embed color (hex)", c["color"], 7, True),
             ("footer", "Footer text", c["footer"], 100, True)], done))
 
+    @discord.ui.button(label="Messages & pictures", emoji="🖼️", row=1)
+    async def messages(self, i, button):
+        await i.response.send_message("Every message the bot posts:", view=designs.Picker(), ephemeral=True)
+
+    @discord.ui.button(label="Shifts & quota", emoji="🕒", row=1)
+    async def shift_setup(self, i, button):
+        await i.response.send_message("Shift setup. Post the panel with `/shift panel`.",
+                                      view=shifts.Dashboard(), ephemeral=True)
+
+    @discord.ui.button(label="Welcome & join roles", emoji="👋", row=1)
+    async def welcome_setup(self, i, button):
+        await i.response.send_message(embed=welcome.status(i.guild_id, i.client.intents.members),
+                                      view=welcome.Dashboard(i.guild_id), ephemeral=True)
+
+    @discord.ui.button(label="Deployments", emoji="🚨", row=1)
+    async def deploy_setup(self, i, button):
+        await i.response.send_message("Deployment setup. Use `/deployment vote`.",
+                                      view=deploy.Dashboard(), ephemeral=True)
+
 
 @app_commands.command(name="dashboard", description="Turn features on/off and set up the bot")
 @app_commands.guild_only()
@@ -451,7 +284,9 @@ async def dashboard(i: discord.Interaction):
 class FBIBot(commands.Bot):
     async def setup_hook(self):
         self.add_dynamic_items(LoaButton)
-        for c in (shift, warrant, loa, say, embed_cmd, dashboard, callsign):
+        self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
+        for c in (shifts.shift, warrant, loa, builder.say, builder.embed_cmd, dashboard, callsigns.callsign,
+                  deploy.deployment):
             self.tree.add_command(c)
         self.add_dynamic_items(tickets.OpenButton, tickets.OpenSelect, applications.Apply,
                                applications.ApplySelect, applications.Review)
@@ -472,11 +307,10 @@ class FBIBot(commands.Bot):
     async def on_guild_join(self, guild):
         await self.sync_to(guild)
 
+    async def on_member_join(self, member):
+        await welcome.on_join(member)
 
-bot = FBIBot(command_prefix="!", intents=discord.Intents.default())
 
-
-@bot.tree.error
 async def on_error(i: discord.Interaction, error: app_commands.AppCommandError):
     if isinstance(error, app_commands.CheckFailure):
         text = str(error) if "dashboard." in str(error) else "You do not have access to this command."
@@ -487,9 +321,21 @@ async def on_error(i: discord.Interaction, error: app_commands.AppCommandError):
     await send(text, ephemeral=True)
 
 
+def make_bot(members=True):
+    intents = discord.Intents.default()
+    intents.members = members  # needed for welcome messages and join roles
+    bot = FBIBot(command_prefix="!", intents=intents)
+    bot.tree.error(on_error)
+    return bot
+
+
 if __name__ == "__main__":
     if not TOKEN:
         TOKEN = input("Paste your bot token and press Enter: ").strip()
         with open(".env", "w") as f:
             f.write(f"DISCORD_TOKEN={TOKEN}\n")
-    bot.run(TOKEN)
+    try:
+        make_bot().run(TOKEN)
+    except discord.PrivilegedIntentsRequired:
+        print("Server Members Intent is off in the Developer Portal: welcome messages and join roles are disabled.")
+        make_bot(members=False).run(TOKEN)

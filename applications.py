@@ -4,11 +4,12 @@ import re
 
 import discord
 
-from tickets import STYLES, AdminView, TextModal
+import designs
+from tickets import STYLES, AdminView, TextModal, with_pictures
 
 DEFAULT = {"title": "📋 FBI Applications", "description": "Choose a position to apply for.", "color": "0B2A5B",
            "placeholder": "Choose a position...", "accept": "Congratulations, your application was accepted!",
-           "deny": "Unfortunately your application was denied.", "mode": "buttons", "channel": None,
+           "deny": "Unfortunately your application was denied.", "mode": "buttons", "channel": None, "banner": "", "image": "", "thumbnail": "",
            "reviewer": None, "next": 2,
            "types": [{"id": 1, "label": "Special Agent", "emoji": "🕵️", "description": "Join the FBI",
                       "style": "blue", "role": None, "open": True,
@@ -281,13 +282,22 @@ class AppDashboard(AdminView):
     async def mode(self, i, button):
         await self.change(i, mode="dropdown" if load(i.guild_id)["mode"] == "buttons" else "buttons")
 
+    @discord.ui.button(label="Pictures", emoji="🖼️", row=3)
+    async def pictures(self, i, button):
+        async def done(i, v):
+            error = designs.check(v)
+            if error:
+                return await i.response.send_message(error, ephemeral=True)
+            await self.change(i, **v)
+        await i.response.send_modal(TextModal("Pictures", designs.picture_fields(load(i.guild_id)), done))
+
     @discord.ui.button(label="Send panel here", style=discord.ButtonStyle.success, row=3)
     async def send(self, i, button):
         c = load(i.guild_id)
         if not c["types"] or not c["channel"]:
             return await i.response.send_message("Choose a review channel and add a position first.", ephemeral=True)
         try:
-            await i.channel.send(embed=embed(c), view=panel_view(c))
+            await i.channel.send(embeds=with_pictures(c, embed(c)), view=panel_view(c))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)
