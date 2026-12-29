@@ -109,6 +109,9 @@ def embeds(guild, design, values=None):
     e = pics.Card(title=title or None, description=text or None, color=color)
     e.banner = banner
     footer = design.get("footer") or c["footer"]
+    # with pictures above and under, only a footer written for this message is shown
+    if banner and image:
+        footer = design.get("footer")
     if footer and (title or text):
         e.set_footer(text=fill(footer, values)[:2048])
     if image:

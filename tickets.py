@@ -50,6 +50,8 @@ def with_pictures(c, main, banner="banner"):
             card.set_image(url=pics.url(c["image"]))
         if pics.url(c.get("thumbnail")):
             card.set_thumbnail(url=pics.url(c["thumbnail"]))
+    if card.banner and card.image.url:
+        card.remove_footer()
     return [card]
 
 

@@ -45,26 +45,40 @@ class Card(discord.Embed):
 
 def texts(e):
     """The written parts of an embed, as one block of markdown."""
-    parts = [f"### {e.title}" if e.title else "", e.description or ""]
+    parts = [f"## {e.title}" if e.title else "", e.description or ""]
     parts += [f"**{f.name}**\n{f.value}" for f in e.fields]
     if e.footer.text:
         parts.append(f"-# {e.footer.text}")
     return "\n".join(p for p in parts if p)
 
 
+def line():
+    return discord.ui.Separator()
+
+
 def box(e):
+    """One card: top picture, line, text. The bottom picture comes separately so it can go under the menu."""
     out = discord.ui.Container(accent_colour=e.colour)
     if getattr(e, "banner", ""):
         out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(e.banner)))
     text = texts(e)
+    if getattr(e, "banner", "") and text:
+        out.add_item(line())
     if e.thumbnail.url and text:
         out.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(e.thumbnail.url)))
     elif text:
         out.add_item(discord.ui.TextDisplay(text))
-    for link in (e.image.url, None if text else e.thumbnail.url):
-        if link:
-            out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(link)))
+    if e.thumbnail.url and not text:
+        out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(e.thumbnail.url)))
     return out
+
+
+def finish(out, e):
+    """Put the bottom picture at the very end of a card."""
+    if e.image.url:
+        if out.children:
+            out.add_item(line())
+        out.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(e.image.url)))
 
 
 class Layout(discord.ui.LayoutView):
@@ -74,8 +88,10 @@ class Layout(discord.ui.LayoutView):
         if content:
             self.add_item(discord.ui.TextDisplay(content))
         boxes = [box(e) for e in embeds]
-        for b in boxes:
+        for n, (b, e) in enumerate(zip(boxes, embeds)):
             self.add_item(b)
+            if n < len(boxes) - 1:
+                finish(b, e)
         # buttons and dropdowns go at the bottom of the last box
         rows, width, last = [], 5, None
         for item in sorted(view.children if view else [], key=lambda x: 9 if x.row is None else x.row):
@@ -87,6 +103,8 @@ class Layout(discord.ui.LayoutView):
             width, last = width + size, item.row
         for row in rows:
             (boxes[-1] if boxes else self).add_item(row)
+        if boxes:
+            finish(boxes[-1], embeds[-1])
 
     async def interaction_check(self, i):
         return await self.source.interaction_check(i) if self.source else True
@@ -94,7 +112,7 @@ class Layout(discord.ui.LayoutView):
 
 def message(embeds, view=None, content=None, v2=False):
     """Keyword arguments for sending a message."""
-    pictured = any(getattr(e, "banner", "") for e in embeds)
+    pictured = any(getattr(e, "banner", "") or (isinstance(e, Card) and e.image.url) for e in embeds)
     length = len(content or "") + sum(len(texts(e)) for e in embeds)
     if (pictured and length <= 3900) or v2:  # components allow less text than embeds
         return {"view": Layout((content or "")[:2000] or None, embeds, view), "files": files(embeds)}
