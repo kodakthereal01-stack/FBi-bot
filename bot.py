@@ -5,7 +5,7 @@ from datetime import datetime
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,7 @@ import deploy
 import designs
 import pics
 import preview
+import promotions
 import shifts
 import tickets
 import welcome
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS warrants(id INTEGER PRIMARY KEY, guild INT, suspect T
 CREATE TABLE IF NOT EXISTS loa(id INTEGER PRIMARY KEY, guild INT, user INT, date_from TEXT, date_to TEXT,
   reason TEXT, status TEXT DEFAULT 'Pending', handled_by INT);
 CREATE TABLE IF NOT EXISTS settings(guild INTEGER PRIMARY KEY,
-  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications,deployments,welcome',
+  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications,deployments,welcome,promotions',
   agent_role INT, command_role INT, loa_channel INT, log_channel INT);
 CREATE TABLE IF NOT EXISTS callsigns(guild INT, user INT, callsign TEXT COLLATE NOCASE,
   PRIMARY KEY(guild, user), UNIQUE(guild, callsign));
@@ -56,6 +57,10 @@ if db.execute("PRAGMA user_version").fetchone()[0] < 4:
     with db:
         db.execute("UPDATE settings SET modules=modules||',deployments,welcome' WHERE modules NOT LIKE '%deployments%'")
         db.execute("PRAGMA user_version=4")
+if db.execute("PRAGMA user_version").fetchone()[0] < 5:
+    with db:
+        db.execute("UPDATE settings SET modules=modules||',promotions' WHERE modules NOT LIKE '%promotions%'")
+        db.execute("PRAGMA user_version=5")
 core.setup_store()
 shifts.setup()
 deploy.setup()
@@ -279,6 +284,11 @@ class Home(tickets.AdminView):
     async def look_all(self, i, button):
         await i.response.send_message("What do you want to see?", view=preview.Menu(), ephemeral=True)
 
+    @discord.ui.button(label="Promotions", emoji="🎖️", row=2)
+    async def promotion_setup(self, i, button):
+        await i.response.send_message(embed=promotions.status(i.guild), view=promotions.Dashboard(i.guild),
+                                      ephemeral=True)
+
 
 @app_commands.command(name="dashboard", description="Turn features on/off and set up the bot")
 @app_commands.guild_only()
@@ -294,12 +304,25 @@ class FBIBot(commands.Bot):
         self.add_dynamic_items(LoaButton)
         self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
         for c in (shifts.shift, warrant, loa, builder.say, builder.embed_cmd, dashboard, callsigns.callsign,
-                  deploy.deployment):
+                  deploy.deployment, promotions.promotion):
             self.tree.add_command(c)
         self.add_dynamic_items(tickets.OpenButton, tickets.OpenSelect, applications.Apply,
                                applications.ApplySelect, applications.Review)
         self.add_view(tickets.CloseView())
         await self.http.bulk_upsert_global_commands(self.application_id, [])
+        self.weekly.start()
+
+    @tasks.loop(seconds=60)
+    async def weekly(self):
+        for guild in self.guilds:
+            try:
+                await promotions.tick(guild)
+            except Exception as error:  # one server's problem must not stop the timer
+                print("Promotion error:", repr(error))
+
+    @weekly.before_loop
+    async def before_weekly(self):
+        await self.wait_until_ready()
 
     async def sync_to(self, guild):
         self.tree.copy_global_to(guild=guild)

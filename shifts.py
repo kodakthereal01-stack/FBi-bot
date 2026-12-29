@@ -1,5 +1,8 @@
 """Shift manager: start, break, resume, end, weekly quota."""
+import re
 import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
@@ -28,9 +31,34 @@ def settings(guild):
     return core.get_data(guild, "shifts", DEFAULT)
 
 
-def week_start(now):
-    """Monday 00:00 UTC (1 January 1970 was a Thursday)."""
-    return now - (now + 3 * 86400) % (7 * 86400)
+TZ = ZoneInfo("Europe/Copenhagen")
+DAY, TIME = 4, "20:00"  # Friday: the quota week and the promotions turn over together
+
+
+def parse_time(text):
+    m = re.fullmatch(r"([01]?\d|2[0-3])[:.]([0-5]\d)", text.strip())
+    return f"{int(m[1]):02}:{m[2]}" if m else None
+
+
+def week_start(guild, now, weeks=0):
+    """The last weekly turnover (Copenhagen time), or `weeks` turnovers away from it."""
+    c = core.get_data(guild, "promotions", {"day": DAY, "time": TIME})
+    hour, minute = map(int, c["time"].split(":"))
+    local = datetime.fromtimestamp(now, TZ)
+    start = (local - timedelta(days=(local.weekday() - c["day"]) % 7)).replace(hour=hour, minute=minute, second=0,
+                                                                               microsecond=0)
+    if start.timestamp() > now:
+        start -= timedelta(days=7)
+    # whole days in local time, so it stays at the same clock time across summer time
+    return int((start + timedelta(weeks=weeks)).timestamp())
+
+
+def previous_week_start(guild, now):
+    return week_start(guild, now, -1)
+
+
+def next_week_start(guild, now):
+    return week_start(guild, now, 1)
 
 
 def active(guild, user):
@@ -46,9 +74,21 @@ def worked(row, now):
     return max(0, end - row["start"] - pause)
 
 
+def total_between(guild, user, since, until):
+    """Time on duty inside a window. A shift crossing the edge is split between both weeks."""
+    rows = core.db_read("SELECT * FROM shifts WHERE guild=? AND user=? AND start<? AND (stop IS NULL OR stop>?)",
+                        guild, user, until, since)
+    total = 0
+    for r in rows:
+        end = r["stop"] or until
+        inside = min(end, until) - max(r["start"], since)
+        if end > r["start"] and inside > 0:
+            total += worked(r, until) * inside // (end - r["start"])
+    return total
+
+
 def week_total(guild, user, now):
-    rows = core.db_read("SELECT * FROM shifts WHERE guild=? AND user=? AND start>=?", guild, user, week_start(now))
-    return sum(worked(r, now) for r in rows)
+    return total_between(guild, user, week_start(guild, now), now)
 
 
 def bar(done, goal):
@@ -71,12 +111,12 @@ def status_embeds(guild, member):
     if total >= goal:
         left = "✅ Quota reached"
     else:
-        left = f"**{core.duration(goal - total)}** left"
+        left = f"**{core.duration(goal - total)}** until you reach the quota"
         if row and not row["break_start"]:
             left += f"\nYou reach quota <t:{now + goal - total}:R> (<t:{now + goal - total}:t>)"
     return designs.render(guild, "shift_status", user=member.mention, callsign=callsigns.tag(guild, member.id),
                           state=state, week=core.duration(total), quota=core.duration(goal), bar=bar(total, goal),
-                          left=left)
+                          left=left, resets=f"<t:{next_week_start(guild, now)}:F>")
 
 
 def channel_for(guild, action):
