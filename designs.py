@@ -46,8 +46,9 @@ DEFAULTS = {
                              "This week: **{week}** of {quota}",
                              "{user} {callsign} {time} {started} {worked} {breaks} {week} {quota} {left}"),
     "shift_status": message("Shift manager (timer card)", "⏱️ Shift manager",
-                            "{user}{callsign}\n{state}\n\nThis week: **{week}** of {quota}\n{bar}\n{left}",
-                            "{user} {callsign} {state} {week} {quota} {bar} {left}"),
+                            "{user}{callsign}\n{left}\n\n{state}\n\nThis week: **{week}** of {quota}\n{bar}\n"
+                            "New week {resets}",
+                            "{user} {callsign} {state} {week} {quota} {bar} {left} {resets}"),
     "shift_active": message("On duty list", "Agents on duty", "{list}", "{list}"),
     "shift_top": message("Shift leaderboard", "🏆 Top 10 shift time", "{list}", "{list}"),
     "warrant": message("Warrant", "🚨 Warrant #{number}: {suspect}",
@@ -62,6 +63,10 @@ DEFAULTS = {
     "ticket_close": message("Closing a ticket", "🔒 Closing ticket", "Closing in 5 seconds..."),
     "app_review": message("Application to review", "Application #{number}: {position}", "{user}",
                           "{number} {position} {user}"),
+    "promotion": message("Weekly promotion list", "🎖️ Weekly promotions", "{list}",
+                         "{list} {total} {week}. Keep {list} in the text"),
+    "promotion_single": message("Handpicked promotion", "🎖️ Promotion",
+                                "{user} has been promoted\n{old} → **{new}**\nBy {by}", "{user} {old} {new} {by}"),
 }
 PANELS = ("shift_panel", "callsign_panel", "deploy_vote")  # these can be buttons or a dropdown
 
@@ -195,11 +200,18 @@ def samples(i):
             "info": "SSU at the main station", "votes": 3, "needed": 5, "voters": me, "number": 12,
             "suspect": "John Doe", "charge": "Bank robbery", "details": "Last seen downtown", "priority": "High",
             "status": "Active", "from": "01-01-2027", "to": "07-01-2027", "reason": "Vacation",
-            "position": "Special Agent", "list": f"**A-12** {me}", "total": 1}
+            "position": "Special Agent", "list": f"**A-12** {me}", "total": 1, "old": "Cadet", "new": "Agent",
+            "resets": f"<t:{now + 200000}:F>"}
+
+
+def me_line(i):
+    return f"{i.user.mention} Cadet → **Agent** (3h 20m)"
 
 
 def sample_embeds(i, key):
     values = samples(i)
+    if key == "promotion":
+        values.update(list=me_line(i), week=f"<t:{int(time.time())}:D>")
     if key == "callsign_set":
         values["callsign"] = "A-12"
     return embeds(i.guild_id, load(i.guild_id, key), values)
