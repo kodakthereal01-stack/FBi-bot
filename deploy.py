@@ -134,7 +134,7 @@ async def end(i: discord.Interaction, info: app_commands.Range[str, 1, 1000] = "
 
 class Dashboard(AdminView):
     def __init__(self):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         role = discord.ui.RoleSelect(placeholder="Role to ping for deployments", min_values=0, row=0)
 
         async def chosen(i):

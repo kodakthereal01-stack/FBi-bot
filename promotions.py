@@ -209,7 +209,7 @@ def status(guild):
 
 class Dashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = settings(guild.id)
         role_type = discord.SelectDefaultValueType.role
 

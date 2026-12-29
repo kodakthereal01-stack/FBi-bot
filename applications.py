@@ -81,7 +81,7 @@ class Questions(discord.ui.Modal):
             return await i.response.send_message("Please start the application again.", ephemeral=True)
         answers += [(b.label, b.value) for b in self.boxes]
         if len(self.t["questions"]) > len(answers):
-            view = discord.ui.View(timeout=900)
+            view = discord.ui.View(timeout=None)
             button = discord.ui.Button(label="Continue", style=discord.ButtonStyle.primary)
             button.callback = lambda x: start(x, self.t["id"], self.page + 1)
             view.add_item(button)
@@ -250,7 +250,7 @@ def status(c):
 
 class AppDashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = load(guild)
         channel = discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text], placeholder="Review channel", row=0)
         channel.callback = lambda i: self.change(i, channel=channel.values[0].id)
@@ -321,7 +321,7 @@ class AppDashboard(AdminView):
 
 class TypeEditor(AdminView):
     def __init__(self, guild, key):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         self.key = key
         role = discord.ui.RoleSelect(placeholder="Role given when accepted", min_values=0, row=0)
         role.callback = lambda i: self.change(i, role=role.values[0].id if role.values else None)

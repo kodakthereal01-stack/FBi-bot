@@ -274,7 +274,7 @@ async def shift_top(i: discord.Interaction):
 
 class Dashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = settings(guild)
         kinds = discord.SelectDefaultValueType
         for row, (key, label) in enumerate((("role", "On-duty role"), ("start_channel", "Channel for shift STARTS"),

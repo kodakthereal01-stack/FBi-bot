@@ -55,7 +55,7 @@ def status(guild, members_intent=True):
 
 class Dashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         channel = discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text], placeholder="Welcome channel",
                                            min_values=0, row=0)
         channel.callback = lambda i: self.change(i, channel=channel.values[0].id if channel.values else None)

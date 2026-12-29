@@ -29,7 +29,7 @@ async def panel(i, which):
 
 class Menu(AdminView):
     def __init__(self):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         messages = discord.ui.Select(placeholder="Preview a message", row=0, options=[
             discord.SelectOption(label=d["name"], value=k) for k, d in designs.DEFAULTS.items()])
         messages.callback = lambda i: designs.preview(i, messages.values[0])

@@ -217,7 +217,7 @@ def sample_embeds(i, key):
 
 def mock(view):
     """A copy of a view that looks the same but does nothing when used."""
-    copy = discord.ui.View(timeout=900)
+    copy = discord.ui.View(timeout=None)
 
     async def answer(i):
         await i.response.send_message("This is only a preview.", ephemeral=True)
@@ -269,7 +269,7 @@ def preview_text(key):
 
 class Editor(AdminView):
     def __init__(self, guild, key):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         self.key = key
         if key not in PANELS:
             self.remove_item(self.mode)
@@ -349,7 +349,7 @@ async def open_editor(i, key):
 class Picker(AdminView):
     """Dropdown of messages to edit."""
     def __init__(self, keys=tuple(DEFAULTS)):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         pick = discord.ui.Select(placeholder="Choose a message to edit", options=[
             discord.SelectOption(label=DEFAULTS[k]["name"], value=k) for k in keys])
         pick.callback = lambda i: open_editor(i, pick.values[0])

@@ -112,13 +112,17 @@ def parse_action(guild, author, text):
 
 class Builder(discord.ui.View):
     def __init__(self, author, channel=None, member=None):
-        super().__init__(timeout=1800)
+        super().__init__(timeout=None)
         self.author, self.channel, self.member = author, channel, member
         self.design = {k: "" for k in designs.FIELDS}
         self.content, self.items, self.mode = "", [], "buttons"
 
     async def interaction_check(self, i):
-        return i.user.id == self.author.id
+        if i.user.id == self.author.id:
+            return True
+        await i.response.send_message("Only the person who opened this can use it. Run `/embed` yourself.",
+                                      ephemeral=True)
+        return False
 
     def summary(self):
         to = self.member.mention if self.member else self.channel.mention if self.channel else "not chosen"

@@ -71,7 +71,7 @@ def list_embeds(guild, search="", page=0):
 
 class Pages(discord.ui.View):
     def __init__(self, search="", page=0):
-        super().__init__(timeout=600)
+        super().__init__(timeout=None)
         self.search, self.page = search, page
 
     async def turn(self, i, step):
@@ -107,7 +107,7 @@ async def panel_set(i, arg):
         return
     if not core.is_command(i):
         return await i.response.send_modal(ask_name(i.user))
-    view = discord.ui.View(timeout=300)
+    view = discord.ui.View(timeout=None)
     pick = discord.ui.UserSelect(placeholder="Who gets the callsign?")
 
     async def chosen(x):

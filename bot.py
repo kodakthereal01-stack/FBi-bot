@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(".env")
 
+import answer
 import applications
 import builder
 import callsigns
@@ -211,7 +212,7 @@ def dashboard_embed(guild):
 
 class Dashboard(discord.ui.View):
     def __init__(self, guild):
-        super().__init__(timeout=600)
+        super().__init__(timeout=None)
         c = config(guild)
         on = c["modules"].split(",")
         modules = discord.ui.Select(
@@ -347,6 +348,9 @@ class FBIBot(commands.Bot):
     async def on_guild_join(self, guild):
         await self.sync_to(guild)
 
+    async def on_interaction(self, i):
+        await answer.watch(self, i)
+
     async def on_member_join(self, member):
         await welcome.on_join(member)
 
@@ -356,14 +360,14 @@ async def on_error(i: discord.Interaction, error: app_commands.AppCommandError):
         text = str(error) if "dashboard." in str(error) else "You do not have access to this command."
     else:
         print("Fejl:", repr(error))
-        text = "Something went wrong. Check the bot can access the channel."
-    send = i.followup.send if i.response.is_done() else i.response.send_message
-    await send(text, ephemeral=True)
+        text = answer.BROKE
+    await answer.tell(i, text)
 
 
 def make_bot(members=True):
     intents = discord.Intents.default()
     intents.members = members  # needed for welcome messages and join roles
+    answer.install()
     bot = FBIBot(command_prefix="!", intents=intents)
     bot.tree.error(on_error)
     return bot

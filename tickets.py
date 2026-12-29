@@ -165,7 +165,10 @@ class CloseView(discord.ui.View):
 # ---------- Dashboard ----------
 class AdminView(discord.ui.View):
     async def interaction_check(self, i):
-        return i.user.guild_permissions.administrator
+        if i.user.guild_permissions.administrator:
+            return True
+        await i.response.send_message("Only administrators can use this.", ephemeral=True)
+        return False
 
 
 class TextModal(discord.ui.Modal):
@@ -195,7 +198,7 @@ def status(c):
 
 class TicketDashboard(AdminView):
     def __init__(self, guild):
-        super().__init__(timeout=900)
+        super().__init__(timeout=None)
         c = load(guild)
         for row, (key, label, types) in enumerate((("staff", "Staff role", None),
                 ("category", "Ticket category", [discord.ChannelType.category]),
