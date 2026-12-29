@@ -8,9 +8,9 @@ import discord
 from discord import app_commands
 
 import callsigns
+import cards
 import core
 import designs
-import pics
 from tickets import AdminView, TextModal
 
 # quota is in minutes per week
@@ -129,7 +129,7 @@ async def post(channel, out):
     if not channel or not out:
         return False
     try:
-        await channel.send(embeds=out, files=pics.files(out), allowed_mentions=core.NO_PINGS)
+        await channel.send(**cards.send(out, allowed_mentions=core.NO_PINGS))
         return True
     except discord.HTTPException as error:
         print("Shift log error:", error)
@@ -201,9 +201,9 @@ async def act(i, action, card=0):
         out = designs.render(guild, f"shift_{action}", **values) + out
     view = designs.controls(guild, "shift_panel", user, on_break=on_break)
     if card:
-        await i.response.edit_message(embeds=out, attachments=pics.files(out), view=view)
+        await i.response.edit_message(**cards.edit(i.message, out, view))
     else:
-        await i.response.send_message(embeds=out, files=pics.files(out), view=view, allowed_mentions=core.NO_PINGS)
+        await i.response.send_message(**cards.send(out, view, allowed_mentions=core.NO_PINGS))
     if channel:
         key = f"shift_log_{action}" if action in ("start", "end") else f"shift_{action}"
         await post(channel, designs.render(guild, key, **values))
@@ -248,7 +248,7 @@ async def shift_manage(i: discord.Interaction):
 async def shift_panel(i: discord.Interaction):
     quota = core.duration(settings(i.guild_id)["quota"] * 60)
     out = designs.render(i.guild_id, "shift_panel", quota=quota)
-    await i.channel.send(embeds=out, files=pics.files(out), view=designs.controls(i.guild_id, "shift_panel"))
+    await i.channel.send(**cards.send(out, designs.controls(i.guild_id, "shift_panel")))
     await i.response.send_message("Shift panel posted.", ephemeral=True)
 
 
@@ -259,7 +259,7 @@ async def shift_active(i: discord.Interaction):
     text = "\n".join(f"<@{v['user']}>{callsigns.tag(i.guild_id, v['user'])} "
                      + ("on break" if v["break_start"] else f"since <t:{v['start']}:R>") for v in r[:40])
     out = designs.render(i.guild_id, "shift_active", list=text or "Nobody is on duty.")
-    await i.response.send_message(embeds=out, files=pics.files(out))
+    await i.response.send_message(**cards.send(out))
 
 
 @shift.command(name="leaderboard", description="Total shift time")
@@ -269,7 +269,7 @@ async def shift_top(i: discord.Interaction):
                      "WHERE guild=? AND stop IS NOT NULL GROUP BY user ORDER BY total DESC LIMIT 10", i.guild_id)
     text = "\n".join(f"**{n}.** <@{v['user']}>: {core.duration(v['total'])}" for n, v in enumerate(r, 1))
     out = designs.render(i.guild_id, "shift_top", list=text or "No shifts yet.")
-    await i.response.send_message(embeds=out, files=pics.files(out))
+    await i.response.send_message(**cards.send(out))
 
 
 class Dashboard(AdminView):

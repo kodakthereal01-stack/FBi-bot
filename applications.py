@@ -4,6 +4,7 @@ import re
 
 import discord
 
+import cards
 import designs
 import pics
 from tickets import STYLES, AdminView, TextModal, with_pictures
@@ -107,7 +108,7 @@ async def submit(i, t, answers):
     view.add_item(Review("accept", nr, i.guild_id))
     view.add_item(Review("deny", nr, i.guild_id))
     try:
-        await channel.send(embeds=out, files=pics.files(out), view=view)
+        await channel.send(**cards.send(out, view))
     except discord.HTTPException:
         with db:
             db.execute("DELETE FROM applications WHERE id=?", (nr,))
@@ -166,15 +167,15 @@ async def decide(i, message, what, nr, reason):
             notes.append("Could not DM the applicant.")
     except discord.HTTPException:
         notes.append("The applicant is no longer in the server.")
-    out = pics.restore(message.embeds)
+    out, content = cards.read(message)
     e = out[-1]
     e.title = f"{e.title or 'Application'} [{status}]"[:256]
     e.set_footer(text=f"{status} by {i.user.display_name}" + (f": {reason}" if reason else "")[:150])
     try:
-        await message.edit(embeds=out, attachments=pics.files(out), view=None)
+        await message.edit(**cards.edit(message, out, content=content))
     except discord.HTTPException:
         # embed too long with the decision added: just remove the buttons
-        await message.edit(view=None)
+        await message.edit(**cards.swap(message, None))
     await i.followup.send(" ".join([f"{status}."] + notes), ephemeral=True)
 
 
@@ -301,7 +302,7 @@ class AppDashboard(AdminView):
             return await i.response.send_message("Choose a review channel and add a position first.", ephemeral=True)
         try:
             out = with_pictures(c, embed(c))
-            await i.channel.send(embeds=out, files=pics.files(out), view=panel_view(c))
+            await i.channel.send(**cards.send(out, panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)

@@ -2,9 +2,9 @@
 import discord
 from discord import app_commands
 
+import cards
 import core
 import designs
-import pics
 from tickets import AdminView
 
 DEFAULT = {"ping": None}
@@ -43,9 +43,9 @@ async def announce(channel, guild, key, people=(), **values):
     if len(content) > 2000:
         content = content[:2000].rsplit(" ", 1)[0]
     out = designs.render(guild.id, key, **values)
-    await channel.send(content or None, embeds=out, files=pics.files(out),
-                       allowed_mentions=discord.AllowedMentions(users=True, roles=[role] if role else False,
-                                                                everyone=False))
+    await channel.send(**cards.send(
+        out, content=content or None,
+        allowed_mentions=discord.AllowedMentions(users=True, roles=[role] if role else False, everyone=False)))
 
 
 async def attend(i, nr, yes):
@@ -59,8 +59,9 @@ async def attend(i, nr, yes):
     else:
         core.db_write("DELETE FROM voters WHERE vote=? AND user=?", nr, i.user.id)
     out = vote_embeds(i.guild_id, v)
-    await i.response.edit_message(embeds=out, attachments=pics.files(out),
-                                  view=designs.controls(i.guild_id, "deploy_vote", nr))
+    view = designs.controls(i.guild_id, "deploy_vote", nr)
+    content = cards.read(i.message)[1]  # keeps the ping line above the vote
+    await i.response.edit_message(**cards.edit(i.message, out, view, content))
 
 
 async def close(i, nr, status):
@@ -71,7 +72,7 @@ async def close(i, nr, status):
     cur = core.db_write("UPDATE votes SET status=? WHERE id=? AND guild=? AND status='open'", status, nr, i.guild_id)
     if not v or not cur.rowcount:
         return await i.response.send_message("This vote is closed.", ephemeral=True)
-    await i.response.edit_message(view=None)
+    await i.response.edit_message(**cards.swap(i.message, None))
     if status == "started":
         people = voters(nr)
         await announce(i.channel, i.guild, "deploy_start", people, host=i.user.mention, info=v["info"],
@@ -110,10 +111,9 @@ async def vote(i: discord.Interaction, votes_needed: app_commands.Range[int, 1, 
                        i.guild_id, i.user.id, votes_needed, info).lastrowid
     role = i.guild.get_role(core.get_data(i.guild_id, "deploy", DEFAULT)["ping"] or 0)
     out = vote_embeds(i.guild_id, find(i.guild_id, nr))
-    await i.response.send_message(role.mention if role else None, embeds=out, files=pics.files(out),
-                                  view=designs.controls(i.guild_id, "deploy_vote", nr),
-                                  allowed_mentions=discord.AllowedMentions(roles=[role] if role else False,
-                                                                           users=False, everyone=False))
+    await i.response.send_message(**cards.send(
+        out, designs.controls(i.guild_id, "deploy_vote", nr), role.mention if role else None,
+        allowed_mentions=discord.AllowedMentions(roles=[role] if role else False, users=False, everyone=False)))
 
 
 @deployment.command(name="start", description="Announce that a deployment has started")
@@ -128,8 +128,7 @@ async def start(i: discord.Interaction, info: app_commands.Range[str, 1, 1000] =
 async def end(i: discord.Interaction, info: app_commands.Range[str, 1, 1000] = ""):
     await i.response.send_message("Announcing the end.", ephemeral=True)
     out = designs.render(i.guild_id, "deploy_end", host=i.user.mention, info=info)
-    await i.channel.send(embeds=out, files=pics.files(out),
-                         allowed_mentions=core.NO_PINGS)
+    await i.channel.send(**cards.send(out, allowed_mentions=core.NO_PINGS))
 
 
 class Dashboard(AdminView):
