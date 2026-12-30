@@ -157,7 +157,7 @@ async def act(i, action, card=0):
     if card and card != i.user.id:
         return await i.response.send_message("That is someone else's shift. Use `/shift manage` for yours.",
                                              ephemeral=True)
-    if not await core.allowed(i, "shifts"):
+    if not await core.allowed(i, "shifts", f"shift {'manage' if action == 'status' else action}"):
         return
     guild, user, now = i.guild_id, i.user.id, int(time.time())
     row = active(guild, user)

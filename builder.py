@@ -211,7 +211,7 @@ class Builder(discord.ui.View):
 
     @discord.ui.button(label="Send", emoji="📨", style=discord.ButtonStyle.success, row=3)
     async def send(self, i, button):
-        if not await core.allowed(i, "embeds", True):
+        if not await core.allowed(i, "embeds", "embed", True):
             return
         target = self.member or self.channel
         content, out = self.content or None, self.preview(i.guild_id)

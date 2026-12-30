@@ -66,7 +66,8 @@ async def attend(i, nr, yes):
 
 async def close(i, nr, status):
     """Start or cancel an open vote (command staff)."""
-    if not await core.allowed(i, "deployments", True):
+    command = "deployment start" if status == "started" else "deployment vote"
+    if not await core.allowed(i, "deployments", command, True):
         return
     v = find(i.guild_id, nr)
     cur = core.db_write("UPDATE votes SET status=? WHERE id=? AND guild=? AND status='open'", status, nr, i.guild_id)

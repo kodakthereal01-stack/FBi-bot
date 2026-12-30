@@ -55,11 +55,28 @@ def is_staff(i, command_only=False):
     return has_role(i.user, *([c["command_role"]] if command_only else [c["command_role"], c["agent_role"]]))
 
 
-async def allowed(i, module, command_only=False):
-    """Same rule as access(), for buttons and dropdowns."""
+def rules(guild):
+    """The certified role and the roles chosen per command, set in /dashboard > Command access."""
+    return get_data(guild, "access", {"certified": None, "commands": {}})
+
+
+def permitted(i, command, default):
+    """Administrators always. Others need the certified role, then the command's own roles if any were chosen."""
+    perms = getattr(i.user, "guild_permissions", None)
+    if perms and perms.administrator:
+        return True
+    r = rules(i.guild_id)
+    if r["certified"] and not has_role(i.user, r["certified"]):
+        return False
+    roles = r["commands"].get(command)
+    return has_role(i.user, *roles) if roles else default
+
+
+async def allowed(i, module, command, command_only=False):
+    """Same rule as access(), for buttons and dropdowns. `command` is the / command the button stands in for."""
     if not module_on(i.guild_id, module):
         await i.response.send_message(f"{MODULES[module]} is turned off in the dashboard.", ephemeral=True)
-    elif not is_staff(i, command_only):
+    elif not permitted(i, command, is_staff(i, command_only)):
         await i.response.send_message("You do not have access to this.", ephemeral=True)
     else:
         return True
@@ -70,7 +87,7 @@ def access(module, command_only=False):
     def check(i):
         if not module_on(i.guild_id, module):
             raise app_commands.CheckFailure(f"{MODULES[module]} is turned off in the dashboard.")
-        return is_staff(i, command_only)
+        return permitted(i, i.command.qualified_name, is_staff(i, command_only))
     return app_commands.check(check)
 
 
