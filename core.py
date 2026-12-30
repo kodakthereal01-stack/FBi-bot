@@ -12,7 +12,8 @@ BLUE = 0x0B2A5B
 NO_PINGS = discord.AllowedMentions.none()
 MODULES = {"shifts": "Shifts", "warrants": "Warrants", "loa": "LOA", "say": "Messages", "embeds": "Embeds",
            "callsigns": "Callsigns", "tickets": "Tickets", "applications": "Applications",
-           "deployments": "Deployments", "welcome": "Welcome & join roles", "promotions": "Promotions"}
+           "deployments": "Deployments", "welcome": "Welcome & join roles", "promotions": "Promotions",
+           "infractions": "Infractions"}
 
 DB_PATH = os.path.join(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or os.path.dirname(os.path.abspath(__file__)),
                        "fbi_v2.db")

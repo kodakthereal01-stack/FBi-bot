@@ -158,9 +158,8 @@ async def tick(guild, now=None):
 promotion = app_commands.Group(name="promotion", description="Promotions", guild_only=True)
 
 
-@promotion.command(name="handpick", description="Promote someone yourself (one rank up, or pick the rank)")
-@core.access("promotions", True)
-async def handpick(i: discord.Interaction, member: discord.Member, rank: discord.Role = None):
+async def give_rank(i, member, rank=None, reason=None):
+    """One rank up, or the given rank. Used by /promote and /promotion handpick."""
     ranks = ladder(i.guild)
     n = rank_of(member, ranks)
     old = ranks[n] if n is not None else None
@@ -186,7 +185,8 @@ async def handpick(i: discord.Interaction, member: discord.Member, rank: discord
         return await i.followup.send("I couldn't change their role. My role must be above the ranks.", ephemeral=True)
     channel = i.guild.get_channel(settings(i.guild_id)["channel"] or 0) or i.channel
     out = designs.render(i.guild_id, "promotion_single", user=member.mention, by=i.user.mention,
-                         old=old.mention if old else "no rank", new=rank.mention)
+                         old=old.mention if old else "no rank", new=rank.mention,
+                         reason=f"Reason: {reason}" if reason else "")
     try:
         await channel.send(**cards.send(
             out, content=member.mention,
@@ -194,6 +194,20 @@ async def handpick(i: discord.Interaction, member: discord.Member, rank: discord
     except discord.HTTPException:
         return await i.followup.send("Promoted, but I can't post in the promotion channel.", ephemeral=True)
     await i.followup.send("Promoted.", ephemeral=True)
+
+
+@promotion.command(name="handpick", description="Promote someone yourself (one rank up, or pick the rank)")
+@core.access("promotions", True)
+async def handpick(i: discord.Interaction, member: discord.Member, rank: discord.Role = None):
+    await give_rank(i, member, rank)
+
+
+@app_commands.command(name="promote", description="Promote a member (one rank up, or pick the rank)")
+@app_commands.guild_only()
+@core.access("promotions", True)
+async def promote(i: discord.Interaction, member: discord.Member, rank: discord.Role = None,
+                  reason: app_commands.Range[str, 1, 500] = None):
+    await give_rank(i, member, rank, reason)
 
 
 # ---------- Dashboard ----------

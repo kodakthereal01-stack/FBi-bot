@@ -67,7 +67,11 @@ DEFAULTS = {
     "promotion": message("Weekly promotion list", "🎖️ Weekly promotions", "{list}",
                          "{list} {total} {week}. Keep {list} in the text"),
     "promotion_single": message("Handpicked promotion", "🎖️ Promotion",
-                                "{user} has been promoted\n{old} → **{new}**\nBy {by}", "{user} {old} {new} {by}"),
+                                "{user} has been promoted\n{old} → **{new}**\nBy {by}\n{reason}",
+                                "{user} {old} {new} {by} {reason}"),
+    "infraction": message("Infraction", "⚠️ {type} #{number}",
+                          "{user}\n**Reason:** {reason}\n**Rank:** {rank}\n**Issued by:** {by}\n**Infractions on record:** {total}",
+                          "{number} {user} {type} {reason} {rank} {by} {total}"),
 }
 PANELS = ("shift_panel", "callsign_panel", "deploy_vote")  # these can be buttons or a dropdown
 
@@ -203,7 +207,7 @@ def samples(i):
             "suspect": "John Doe", "charge": "Bank robbery", "details": "Last seen downtown", "priority": "High",
             "status": "Active", "from": "01-01-2027", "to": "07-01-2027", "reason": "Vacation",
             "position": "Special Agent", "list": f"**A-12** {me}", "total": 1, "old": "Cadet", "new": "Agent",
-            "resets": f"<t:{now + 200000}:F>"}
+            "resets": f"<t:{now + 200000}:F>", "type": "Strike", "rank": "Agent → **Cadet**"}
 
 
 def me_line(i):
@@ -355,7 +359,8 @@ class Picker(AdminView):
     """Dropdown of messages to edit."""
     def __init__(self, keys=tuple(DEFAULTS)):
         super().__init__(timeout=900)
-        pick = discord.ui.Select(placeholder="Choose a message to edit", options=[
-            discord.SelectOption(label=DEFAULTS[k]["name"], value=k) for k in keys])
-        pick.callback = lambda i: open_editor(i, pick.values[0])
-        self.add_item(pick)
+        for start in range(0, len(keys), 25):  # Discord allows 25 options per dropdown
+            pick = discord.ui.Select(placeholder="Choose a message to edit" + (" (more)" if start else ""), options=[
+                discord.SelectOption(label=DEFAULTS[k]["name"], value=k) for k in keys[start:start + 25]])
+            pick.callback = lambda i, p=pick: open_editor(i, p.values[0])
+            self.add_item(pick)
