@@ -311,7 +311,7 @@ class FBIBot(commands.Bot):
         self.add_dynamic_items(LoaButton)
         self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
         for c in (shifts.shift, warrant, loa, builder.say, builder.embed_cmd, dashboard, callsigns.callsign,
-                  deploy.deployment, promotions.promotion):
+                  deploy.deployment, promotions.promotion, promotions.promote, promotions.infract):
             self.tree.add_command(c)
         self.add_dynamic_items(tickets.OpenButton, tickets.OpenSelect, applications.Apply,
                                applications.ApplySelect, applications.Review)

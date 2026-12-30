@@ -72,15 +72,15 @@ async def candidates(guild, since, until):
     return auto, handpick
 
 
-async def move(member, old, new):
+async def move(member, old, new, reason="Promotion"):
     """Give the new rank first, so a failure never leaves someone without a rank."""
     try:
-        await member.add_roles(discord.Object(id=new.id), reason="Promotion")
+        await member.add_roles(discord.Object(id=new.id), reason=reason)
     except discord.HTTPException:
         return False
     if old:
         try:
-            await member.remove_roles(discord.Object(id=old.id), reason="Promotion")
+            await member.remove_roles(discord.Object(id=old.id), reason=reason)
         except discord.HTTPException:
             print(f"Could not remove old rank {old.id} from {member.id}")
     return True
@@ -184,16 +184,67 @@ async def handpick(i: discord.Interaction, member: discord.Member, rank: discord
     await i.response.defer(ephemeral=True)
     if not await move(member, old, rank):
         return await i.followup.send("I couldn't change their role. My role must be above the ranks.", ephemeral=True)
+    await announce(i, member, "promotion_single", "Promoted", old=old.mention if old else "no rank", new=rank.mention)
+
+
+async def announce(i, member, design, done, **values):
+    """Post the rank change in the promotion channel (or here) and tell the person who did it."""
     channel = i.guild.get_channel(settings(i.guild_id)["channel"] or 0) or i.channel
-    out = designs.render(i.guild_id, "promotion_single", user=member.mention, by=i.user.mention,
-                         old=old.mention if old else "no rank", new=rank.mention)
+    out = designs.render(i.guild_id, design, user=member.mention, by=i.user.mention, **values)
     try:
         await channel.send(**cards.send(
             out, content=member.mention,
             allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False)))
     except discord.HTTPException:
-        return await i.followup.send("Promoted, but I can't post in the promotion channel.", ephemeral=True)
-    await i.followup.send("Promoted.", ephemeral=True)
+        return await i.followup.send(f"{done}, but I can't post in the promotion channel.", ephemeral=True)
+    await i.followup.send(f"{done}.", ephemeral=True)
+
+
+async def step(i, member, up, reason=None):
+    """Move someone exactly one rank up (/promote) or down (/infract)."""
+    ranks = ladder(i.guild)
+    n = rank_of(member, ranks)
+    old = new = None
+    if n is not None:
+        old = ranks[n]
+        target = n + 1 if up else n - 1
+        new = ranks[target] if 0 <= target < len(ranks) else None
+    error = None
+    if not ranks:
+        error = "No ranks chosen yet. Set them in /dashboard > Promotions."
+    elif old is None:
+        error = "They don't have a rank yet. Use /promotion handpick to give them one."
+    elif new is None:
+        error = f"They already have the {'highest' if up else 'lowest'} rank."
+    elif not i.user.guild_permissions.administrator and (
+            member.id == i.user.id or (new if up else old) >= i.user.top_role):
+        error = f"You can only {'promote' if up else 'infract'} others, with ranks below your own."
+    elif not (old.is_assignable() and new.is_assignable()):
+        error = "I couldn't change their role. My role must be above the ranks."
+    if error:
+        return await i.response.send_message(error, ephemeral=True)
+    await i.response.defer(ephemeral=True)
+    if not await move(member, old, new, "Promotion" if up else "Infraction"):
+        return await i.followup.send("I couldn't change their role. My role must be above the ranks.", ephemeral=True)
+    values = {"old": old.mention, "new": new.mention}
+    if up:
+        return await announce(i, member, "promotion_single", "Promoted", **values)
+    await announce(i, member, "infraction", "Infracted", reason=reason, **values)
+
+
+@app_commands.command(name="promote", description="Move someone one rank up")
+@app_commands.guild_only()
+@core.access("promotions", True)
+async def promote(i: discord.Interaction, member: discord.Member):
+    await step(i, member, True)
+
+
+@app_commands.command(name="infract", description="Give an infraction: move someone one rank down")
+@app_commands.guild_only()
+@core.access("promotions", True)
+async def infract(i: discord.Interaction, member: discord.Member,
+                  reason: app_commands.Range[str, 1, 500] = "No reason given"):
+    await step(i, member, False, reason)
 
 
 # ---------- Dashboard ----------
@@ -284,7 +335,7 @@ class Dashboard(AdminView):
 
     @discord.ui.button(label="Edit messages", row=3)
     async def messages(self, i, button):
-        await i.response.send_message("Which message?", view=designs.Picker(("promotion", "promotion_single")),
+        await i.response.send_message("Which message?", view=designs.Picker(("promotion", "promotion_single", "infraction")),
                                       ephemeral=True)
 
     @discord.ui.button(label="Preview list", emoji="👁️", style=discord.ButtonStyle.success, row=3)
