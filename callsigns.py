@@ -95,14 +95,14 @@ async def show_list(i, search="", private=False):
 
 def ask_name(member):
     async def done(i, v):
-        if await core.allowed(i, "callsigns"):
+        if await core.allowed(i, "callsigns", "callsign set"):
             await assign(i, member, v["name"])
     return TextModal("Set callsign", [("name", "Callsign, e.g. A-12",
                                        get_callsign(member.guild.id, member.id) or "", 20, True)], done)
 
 
 async def panel_set(i, arg):
-    if not await core.allowed(i, "callsigns"):
+    if not await core.allowed(i, "callsigns", "callsign set"):
         return
     if not core.is_command(i):
         return await i.response.send_modal(ask_name(i.user))
@@ -120,12 +120,12 @@ async def panel_set(i, arg):
 
 
 async def panel_list(i, arg):
-    if await core.allowed(i, "callsigns"):
+    if await core.allowed(i, "callsigns", "callsign list"):
         await show_list(i, private=True)
 
 
 async def panel_remove(i, arg):
-    if await core.allowed(i, "callsigns"):
+    if await core.allowed(i, "callsigns", "callsign remove"):
         await unassign(i, i.user)
 
 

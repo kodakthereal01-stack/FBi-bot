@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(".env")
 
+import access as access_page
 import applications
 import builder
 import callsigns
@@ -288,6 +289,12 @@ class Home(tickets.AdminView):
     async def promotion_setup(self, i, button):
         await i.response.send_message(embed=promotions.status(i.guild), view=promotions.Dashboard(i.guild),
                                       ephemeral=True)
+
+    @discord.ui.button(label="Command access", emoji="🔒", row=2)
+    async def command_access(self, i, button):
+        names = access_page.command_names(i.client.tree)
+        await i.response.send_message(embed=access_page.status(i.guild_id, names),
+                                      view=access_page.Dashboard(i.guild_id, names), ephemeral=True)
 
 
 @app_commands.command(name="dashboard", description="Turn features on/off and set up the bot")
