@@ -30,11 +30,13 @@ async def panel(i, which):
 class Menu(AdminView):
     def __init__(self):
         super().__init__(timeout=900)
-        messages = discord.ui.Select(placeholder="Preview a message", row=0, options=[
-            discord.SelectOption(label=d["name"], value=k) for k, d in designs.DEFAULTS.items()])
-        messages.callback = lambda i: designs.preview(i, messages.values[0])
-        panels = discord.ui.Select(placeholder="Preview tickets and applications", row=1, options=[
+        keys = list(designs.DEFAULTS)
+        for row, start in enumerate(range(0, len(keys), 25)):  # Discord allows 25 options per dropdown
+            messages = discord.ui.Select(placeholder="Preview a message" if not row else "More messages", row=row, options=[
+                discord.SelectOption(label=designs.DEFAULTS[k]["name"], value=k) for k in keys[start:start + 25]])
+            messages.callback = lambda i, s=messages: designs.preview(i, s.values[0])
+            self.add_item(messages)
+        panels = discord.ui.Select(placeholder="Preview tickets and applications", row=2, options=[
             discord.SelectOption(label=v, value=k) for k, v in PANELS.items()])
         panels.callback = lambda i: panel(i, panels.values[0])
-        self.add_item(messages)
         self.add_item(panels)

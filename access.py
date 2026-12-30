@@ -38,10 +38,14 @@ class Dashboard(AdminView):
         certified.callback = lambda i: self.save(i, certified=certified.values[0].id if certified.values else None)
         self.add_item(certified)
 
-        commands = discord.ui.Select(placeholder="1. Choose commands", row=1, max_values=len(names[:25]), options=[
-            discord.SelectOption(label=f"/{n}", value=n, default=n in self.picked) for n in names[:25]])
-        commands.callback = lambda i: self.show(i, commands.values)
-        self.add_item(commands)
+        # Discord allows 25 options per dropdown; rows 1 and 3 hold the commands
+        for row, start in zip((1, 3), range(0, len(names), 25)):
+            part = names[start:start + 25]
+            commands = discord.ui.Select(placeholder="1. Choose commands" if row == 1 else "1. More commands",
+                                         row=row, max_values=len(part), options=[
+                discord.SelectOption(label=f"/{n}", value=n, default=n in self.picked) for n in part])
+            commands.callback = lambda i, s=commands: self.show(i, s.values)
+            self.add_item(commands)
 
         if self.picked:
             # prefill only when every chosen command has the same roles
