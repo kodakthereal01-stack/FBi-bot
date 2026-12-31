@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS settings(guild INTEGER PRIMARY KEY,
   agent_role INT, command_role INT, loa_channel INT, log_channel INT);
 CREATE TABLE IF NOT EXISTS callsigns(guild INT, user INT, callsign TEXT COLLATE NOCASE,
   PRIMARY KEY(guild, user), UNIQUE(guild, callsign));
+CREATE TABLE IF NOT EXISTS infractions(id INTEGER PRIMARY KEY, guild INT, user INT, type TEXT, reason TEXT,
+  issued_by INT, time INT);
 """)
 # one-time upgrade: turn callsigns on for servers that already have settings
 if db.execute("PRAGMA user_version").fetchone()[0] < 1:

@@ -16,6 +16,7 @@ DEFAULT = {"ranks": [], "handpick_from": None, "channel": None, "day": shifts.DA
            "handpick_line": "{user} {old} ({time})",
            "handpick_title": "**Reached quota, waiting to be handpicked**",
            "empty": "Nobody was promoted this week."}
+INFRACTION_TYPES = ("Warning", "Strike", "Suspension", "Demotion", "Termination")
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
@@ -200,7 +201,7 @@ async def announce(i, member, design, done, **values):
     await i.followup.send(f"{done}.", ephemeral=True)
 
 
-async def step(i, member, up, reason=None):
+async def step(i, member, up, reason=None, kind=None):
     """Move someone exactly one rank up (/promote) or down (/infract)."""
     ranks = ladder(i.guild)
     n = rank_of(member, ranks)
@@ -229,7 +230,10 @@ async def step(i, member, up, reason=None):
     values = {"old": old.mention, "new": new.mention}
     if up:
         return await announce(i, member, "promotion_single", "Promoted", **values)
-    await announce(i, member, "infraction", "Infracted", reason=reason, **values)
+    nr = core.db_write("INSERT INTO infractions(guild,user,type,reason,issued_by,time) VALUES(?,?,?,?,?,?)",
+                       i.guild_id, member.id, kind, reason, i.user.id, int(time.time())).lastrowid
+    total = core.db_read("SELECT COUNT(*) FROM infractions WHERE guild=? AND user=?", i.guild_id, member.id)[0][0]
+    await announce(i, member, "infraction", "Infracted", reason=reason, type=kind, number=nr, total=total, **values)
 
 
 @app_commands.command(name="promote", description="Move someone one rank up")
@@ -241,10 +245,12 @@ async def promote(i: discord.Interaction, member: discord.Member):
 
 @app_commands.command(name="infract", description="Give an infraction: move someone one rank down")
 @app_commands.guild_only()
+@app_commands.rename(kind="type")
+@app_commands.choices(kind=[app_commands.Choice(name=t, value=t) for t in INFRACTION_TYPES])
 @core.access("promotions", True)
 async def infract(i: discord.Interaction, member: discord.Member,
-                  reason: app_commands.Range[str, 1, 500] = "No reason given"):
-    await step(i, member, False, reason)
+                  reason: app_commands.Range[str, 1, 500] = "No reason given", kind: str = "Strike"):
+    await step(i, member, False, reason, kind)
 
 
 # ---------- Dashboard ----------

@@ -68,9 +68,10 @@ DEFAULTS = {
                          "{list} {total} {week}. Keep {list} in the text"),
     "promotion_single": message("Single promotion", "🎖️ Promotion",
                                 "{user} has been promoted\n{old} → **{new}**\nBy {by}", "{user} {old} {new} {by}"),
-    "infraction": message("Infraction", "⚠️ Infraction",
-                          "{user} has been infracted\n{old} → **{new}**\n**Reason:** {reason}\nBy {by}",
-                          "{user} {old} {new} {reason} {by}"),
+    "infraction": message("Infraction", "⚠️ {type} #{number}",
+                          "{user} has been infracted\n{old} → **{new}**\n**Reason:** {reason}\nBy {by}\n"
+                          "Infractions on record: {total}",
+                          "{user} {old} {new} {reason} {by} {type} {number} {total}"),
 }
 PANELS = ("shift_panel", "callsign_panel", "deploy_vote")  # these can be buttons or a dropdown
 
@@ -206,7 +207,7 @@ def samples(i):
             "suspect": "John Doe", "charge": "Bank robbery", "details": "Last seen downtown", "priority": "High",
             "status": "Active", "from": "01-01-2027", "to": "07-01-2027", "reason": "Vacation",
             "position": "Special Agent", "list": f"**A-12** {me}", "total": 1, "old": "Cadet", "new": "Agent",
-            "resets": f"<t:{now + 200000}:F>"}
+            "resets": f"<t:{now + 200000}:F>", "type": "Strike"}
 
 
 def me_line(i):
