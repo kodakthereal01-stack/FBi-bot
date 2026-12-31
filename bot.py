@@ -19,7 +19,6 @@ import cards
 import core
 import deploy
 import designs
-import infractions
 import preview
 import promotions
 import shifts
@@ -35,10 +34,12 @@ CREATE TABLE IF NOT EXISTS warrants(id INTEGER PRIMARY KEY, guild INT, suspect T
 CREATE TABLE IF NOT EXISTS loa(id INTEGER PRIMARY KEY, guild INT, user INT, date_from TEXT, date_to TEXT,
   reason TEXT, status TEXT DEFAULT 'Pending', handled_by INT);
 CREATE TABLE IF NOT EXISTS settings(guild INTEGER PRIMARY KEY,
-  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications,deployments,welcome,promotions,infractions',
+  modules TEXT DEFAULT 'shifts,warrants,loa,say,embeds,callsigns,tickets,applications,deployments,welcome,promotions',
   agent_role INT, command_role INT, loa_channel INT, log_channel INT);
 CREATE TABLE IF NOT EXISTS callsigns(guild INT, user INT, callsign TEXT COLLATE NOCASE,
   PRIMARY KEY(guild, user), UNIQUE(guild, callsign));
+CREATE TABLE IF NOT EXISTS infractions(id INTEGER PRIMARY KEY, guild INT, user INT, type TEXT, reason TEXT,
+  issued_by INT, time INT);
 """)
 # one-time upgrade: turn callsigns on for servers that already have settings
 if db.execute("PRAGMA user_version").fetchone()[0] < 1:
@@ -63,14 +64,9 @@ if db.execute("PRAGMA user_version").fetchone()[0] < 5:
     with db:
         db.execute("UPDATE settings SET modules=modules||',promotions' WHERE modules NOT LIKE '%promotions%'")
         db.execute("PRAGMA user_version=5")
-if db.execute("PRAGMA user_version").fetchone()[0] < 6:
-    with db:
-        db.execute("UPDATE settings SET modules=modules||',infractions' WHERE modules NOT LIKE '%infractions%'")
-        db.execute("PRAGMA user_version=6")
 core.setup_store()
 shifts.setup()
 deploy.setup()
-infractions.setup()
 applications.setup(db, lambda g: core.module_on(g, "applications"))
 tickets.setup(db, lambda g: core.module_on(g, "tickets"))
 
@@ -317,8 +313,7 @@ class FBIBot(commands.Bot):
         self.add_dynamic_items(LoaButton)
         self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
         for c in (shifts.shift, warrant, loa, builder.say, builder.embed_cmd, dashboard, callsigns.callsign,
-                  deploy.deployment, promotions.promotion,
-                  promotions.promote, infractions.infract):
+                  deploy.deployment, promotions.promotion, promotions.promote, promotions.infract):
             self.tree.add_command(c)
         self.add_dynamic_items(tickets.OpenButton, tickets.OpenSelect, applications.Apply,
                                applications.ApplySelect, applications.Review)

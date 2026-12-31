@@ -32,10 +32,9 @@ class Menu(AdminView):
         super().__init__(timeout=900)
         keys = list(designs.DEFAULTS)
         for row, start in enumerate(range(0, len(keys), 25)):  # Discord allows 25 options per dropdown
-            messages = discord.ui.Select(placeholder="Preview a message" + (" (more)" if start else ""), row=row,
-                                         options=[discord.SelectOption(label=designs.DEFAULTS[k]["name"], value=k)
-                                                  for k in keys[start:start + 25]])
-            messages.callback = lambda i, m=messages: designs.preview(i, m.values[0])
+            messages = discord.ui.Select(placeholder="Preview a message" if not row else "More messages", row=row, options=[
+                discord.SelectOption(label=designs.DEFAULTS[k]["name"], value=k) for k in keys[start:start + 25]])
+            messages.callback = lambda i, s=messages: designs.preview(i, s.values[0])
             self.add_item(messages)
         panels = discord.ui.Select(placeholder="Preview tickets and applications", row=2, options=[
             discord.SelectOption(label=v, value=k) for k, v in PANELS.items()])

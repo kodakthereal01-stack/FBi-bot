@@ -66,12 +66,12 @@ DEFAULTS = {
                           "{number} {position} {user}"),
     "promotion": message("Weekly promotion list", "🎖️ Weekly promotions", "{list}",
                          "{list} {total} {week}. Keep {list} in the text"),
-    "promotion_single": message("Handpicked promotion", "🎖️ Promotion",
-                                "{user} has been promoted\n{old} → **{new}**\nBy {by}\n{reason}",
-                                "{user} {old} {new} {by} {reason}"),
+    "promotion_single": message("Single promotion", "🎖️ Promotion",
+                                "{user} has been promoted\n{old} → **{new}**\nBy {by}", "{user} {old} {new} {by}"),
     "infraction": message("Infraction", "⚠️ {type} #{number}",
-                          "{user}\n**Reason:** {reason}\n**Rank:** {rank}\n**Issued by:** {by}\n**Infractions on record:** {total}",
-                          "{number} {user} {type} {reason} {rank} {by} {total}"),
+                          "{user} has been infracted\n{old} → **{new}**\n**Reason:** {reason}\nBy {by}\n"
+                          "Infractions on record: {total}",
+                          "{user} {old} {new} {reason} {by} {type} {number} {total}"),
 }
 PANELS = ("shift_panel", "callsign_panel", "deploy_vote")  # these can be buttons or a dropdown
 
@@ -207,7 +207,7 @@ def samples(i):
             "suspect": "John Doe", "charge": "Bank robbery", "details": "Last seen downtown", "priority": "High",
             "status": "Active", "from": "01-01-2027", "to": "07-01-2027", "reason": "Vacation",
             "position": "Special Agent", "list": f"**A-12** {me}", "total": 1, "old": "Cadet", "new": "Agent",
-            "resets": f"<t:{now + 200000}:F>", "type": "Strike", "rank": "Agent → **Cadet**"}
+            "resets": f"<t:{now + 200000}:F>", "type": "Strike"}
 
 
 def me_line(i):
@@ -360,7 +360,7 @@ class Picker(AdminView):
     def __init__(self, keys=tuple(DEFAULTS)):
         super().__init__(timeout=900)
         for start in range(0, len(keys), 25):  # Discord allows 25 options per dropdown
-            pick = discord.ui.Select(placeholder="Choose a message to edit" + (" (more)" if start else ""), options=[
+            pick = discord.ui.Select(placeholder="Choose a message to edit" if not start else "More messages", options=[
                 discord.SelectOption(label=DEFAULTS[k]["name"], value=k) for k in keys[start:start + 25]])
-            pick.callback = lambda i, p=pick: open_editor(i, p.values[0])
+            pick.callback = lambda i, s=pick: open_editor(i, s.values[0])
             self.add_item(pick)
