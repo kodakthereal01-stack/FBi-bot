@@ -2,7 +2,7 @@
 
 Shifts with breaks and a weekly quota, deployment votes, warrants, LOA, callsigns, welcome messages and join roles, an embed maker, tickets and applications. Configured with `/dashboard`.
 
-- `/dashboard` > **Open website**: everything in your browser, with an embed station (scroll or search the roles to ping, live preview), all bot messages and panels, server roles and every setting. On Railway the service needs a public domain and a volume. `python devweb.py` shows it with a made-up server, no token needed.
+- `/dashboard` > **Open website**: everything in your browser, with an embed station (scroll or search the roles to ping, live preview), all bot messages and panels, server invite links, server roles and every setting. On Railway the service needs a public domain and a volume. `python devweb.py` shows it with a made-up server, no token needed.
 - `/shift panel`, `/callsign panel`: post a panel with buttons or a dropdown.
 - `/deployment vote`, `/deployment start`, `/deployment end`
 - `/embed`: embed maker that sends to a channel or DM. `/say`: plain message to a channel or DM.
