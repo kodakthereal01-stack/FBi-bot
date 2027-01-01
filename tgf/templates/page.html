@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · {{ family }}</title>
+<style>
+:root{--accent:{{ accent }};--gold:#c9a45c;--bg:#0d0b0c;--panel:#171314;--line:#2d2527;--text:#eee7e2;--muted:#9d918c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+a{color:var(--gold);text-decoration:none}
+.shell{display:flex;min-height:100vh}
+aside{width:224px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px}
+.brand{font:700 17px Georgia,serif;color:var(--gold);letter-spacing:.04em;padding:0 10px 14px;border-bottom:2px solid var(--accent);margin-bottom:10px}
+.brand img{width:44px;height:44px;border-radius:50%;display:block;margin-bottom:8px;object-fit:cover}
+aside a{color:var(--muted);padding:7px 10px;border-radius:6px}
+aside a:hover{color:var(--text);background:#221c1d}
+aside a.on{background:var(--accent);color:#fff}
+.me{margin-top:auto;padding:14px 10px 0;color:var(--muted);border-top:1px solid var(--line)}
+.me b{color:var(--text);display:block}
+main{flex:1;min-width:0;padding:26px 30px;max-width:1300px}
+h1{font:600 26px Georgia,serif;margin:0 0 18px}
+h2,summary{font-size:15px;font-weight:600;margin:0}
+.block{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:8px;padding:12px 14px}
+.stat b{display:block;font:600 24px Georgia,serif}
+.stat span,.hint,label{color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+label{display:flex;flex-direction:column;gap:4px}
+label.wide{grid-column:1/-1}
+input,select,textarea{background:#0f0c0d;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 9px;font:inherit;width:100%}
+textarea{min-height:90px;resize:vertical}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button,.btn{background:#2a2324;color:var(--text);border:1px solid #403436;border-radius:6px;padding:7px 14px;font:inherit;cursor:pointer;display:inline-block}
+button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:#ff9c9c;border-color:#5c2b2b}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.scroll{overflow-x:auto;margin-top:10px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td{overflow-wrap:anywhere;max-width:340px}
+.flash{border:1px solid var(--gold);border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.note{white-space:pre-wrap}
+.search{display:flex;gap:8px;margin-bottom:16px;max-width:420px}
+.preview{border-left:4px solid var(--accent);background:#221d1e;border-radius:6px;padding:12px 14px;max-width:520px;margin-top:10px;overflow-wrap:anywhere}
+.preview .t{font-weight:700}.preview .d{white-space:pre-wrap}.preview img{max-width:100%;border-radius:4px;margin-top:8px}
+.preview .th{float:right;width:64px;margin:0 0 8px 10px}
+.center{max-width:420px;margin:12vh auto;text-align:center}
+@media(max-width:760px){.shell{display:block}aside{width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.brand{width:100%}.me{width:100%;margin-top:8px}main{padding:18px 14px}}
+</style>
+</head>
+<body>
+{% if login is defined %}
+<div class="center block">
+  <div class="brand">{{ family }}</div>
+  {% if login.demo is defined %}
+    <p>Preview with made-up data. Nothing is sent to Discord.</p>
+    <form method="post" action="/login">
+      <select name="uid" aria-label="Sign in as">{% for id, name in login.demo %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select>
+      <p><button class="primary">Open dashboard</button></p>
+    </form>
+  {% elif login.denied is defined %}
+    <p>Your Discord account has no dashboard access. Ask the Owner.</p>
+  {% elif login.missing %}
+    <p>Sign-in is not set up yet. Missing: <b>{{ login.missing }}</b></p>
+  {% else %}
+    <p>Command staff only.</p>
+    <p><a class="btn primary" href="/auth">Sign in with Discord</a></p>
+    <p class="hint">Redirect address: {{ login.redirect }}</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="shell">
+<aside>
+  <div class="brand">{% if logo %}<img src="{{ logo }}" alt="">{% endif %}{{ family }}</div>
+  {% for href, label in nav %}<a href="{{ href }}" {% if href == path %}class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  {% if me %}<div class="me"><b>{{ me[0] }}</b>{{ me[1] }}
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><p><button>Sign out</button></p></form></div>{% endif %}
+</aside>
+<main>
+  {% if demo %}<div class="flash">Preview mode: made-up members and data. Nothing reaches Discord.</div>{% endif %}
+  <h1>{{ title }}</h1>
+  {% if message %}<div class="flash" role="status">{{ message }}</div>{% endif %}
+  {% if searchable %}<form class="search" method="get"><input name="q" value="{{ search or '' }}" placeholder="Search" aria-label="Search"><button>Search</button></form>{% endif %}
+  {% macro act(b) %}<form method="post" action="/do/{{ b.action }}" {% if b.style == 'danger' %}data-confirm="{{ b.label }}?"{% endif %}><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in b.hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="{{ b.style }}">{{ b.label }}</button></form>{% endmacro %}
+  {% for block in blocks %}
+    {% if block.type == 'stats' %}
+      <div class="stats">{% for label, value in block['items'] %}<div class="stat"><span>{{ label }}</span><b>{{ value }}</b></div>{% endfor %}</div>
+    {% elif block.type == 'note' %}
+      <div class="block note">{{ block.text }}</div>
+    {% elif block.type == 'buttons' %}
+      <div class="block actions">{% for b in block.buttons %}{{ act(b) }}{% endfor %}</div>
+    {% elif block.type == 'form' %}
+      <{{ 'details' if block.collapsed else 'section' }} class="block">
+        {% if block.collapsed %}<summary>{{ block.title }}</summary>{% else %}<h2>{{ block.title }}</h2>{% endif %}
+        {% if block.note %}<p class="hint">{{ block.note }}</p>{% endif %}
+        <form method="post" action="/do/{{ block.action }}" {% if block.preview %}data-preview{% endif %}>
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% for k, v in block.hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <div class="grid">
+          {% for f in block.fields %}
+            <label {% if f.kind in ('textarea', 'multi') %}class="wide"{% endif %}>{{ f.label }}
+            {% if f.kind == 'textarea' %}<textarea name="{{ f.name }}" {% if f.required %}required{% endif %}>{{ f.value }}</textarea>
+            {% elif f.kind in ('select', 'multi') %}<select name="{{ f.name }}" {% if f.kind == 'multi' %}multiple size="6"{% endif %} {% if f.required %}required{% endif %}>
+              {% for value, text in f.options %}<option value="{{ value }}" {% if (f.kind == 'multi' and value in f.value) or value|string == f.value|string %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+              {% if f.kind == 'multi' %}<span>Ctrl/⌘-click to choose several</span>{% endif %}
+            {% else %}<input type="{{ f.kind }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.required %}required{% endif %} {% if f.kind == 'number' %}min="0"{% endif %}>{% endif %}
+            </label>
+          {% endfor %}
+          </div>
+          {% if block.preview %}<div class="preview" aria-live="polite"></div><p></p>{% endif %}
+          <button class="primary">{{ block.button }}</button>
+        </form>
+        {% if block.extra %}<p></p>{{ act(block.extra) }}{% endif %}
+      </{{ 'details' if block.collapsed else 'section' }}>
+    {% elif block.type == 'table' %}
+      <section class="block"><h2>{{ block.title }}</h2>
+      {% if block.rows %}
+        <div class="scroll"><table><thead><tr>{% for c in block.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+        {% for row in block.rows %}<tr>{% for cell in row %}<td>
+          {% if cell is mapping %}<a href="{{ cell.href }}">{{ cell.text }}</a>
+          {% elif cell is sequence and cell is not string %}<div class="actions">{% for b in cell %}{{ act(b) }}{% endfor %}</div>
+          {% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+        </tbody></table></div>
+      {% else %}<p class="hint">{{ block.empty }}</p>{% endif %}
+      </section>
+    {% endif %}
+  {% endfor %}
+</main>
+</div>
+<script>
+document.addEventListener('submit', e => {
+  const q = e.target.dataset.confirm;
+  if (q && !confirm(q)) e.preventDefault();
+  else e.target.querySelectorAll('button').forEach(b => setTimeout(() => b.disabled = true));
+});
+for (const form of document.querySelectorAll('[data-preview]')) {
+  const box = form.querySelector('.preview');
+  const draw = () => {
+    const v = n => form.elements[n].value.trim();
+    box.replaceChildren();
+    box.style.borderColor = /^#?[0-9a-f]{6}$/i.test(v('color')) ? '#' + v('color').replace('#', '') : '';
+    const add = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; if (text) el.textContent = text; box.append(el); return el; };
+    const img = (n, cls) => { if (/^https?:\/\//.test(v(n))) { const i = add('img', cls); i.src = v(n); i.alt = ''; } };
+    img('thumbnail', 'th');
+    add('div', 't', v('title') || 'Title');
+    add('div', 'd', v('description') || 'Your text shows here.');
+    img('image', '');
+    if (v('footer')) add('div', 'hint', v('footer'));
+    for (const n of [1, 2, 3]) if (v('label' + n) && v('url' + n)) add('span', 'btn', v('label' + n) + ' ↗');
+  };
+  form.addEventListener('input', draw);
+  draw();
+}
+</script>
+{% endif %}
+</body>
+</html>
