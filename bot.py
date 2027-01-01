@@ -23,6 +23,7 @@ import preview
 import promotions
 import shifts
 import tickets
+import web
 import welcome
 from core import (MODULES, access, config, db, db_read, db_write, is_command, make_embed)
 
@@ -236,6 +237,14 @@ class Dashboard(discord.ui.View):
 
 
 class Home(tickets.AdminView):
+    @discord.ui.button(label="Open website", emoji="🌐", style=discord.ButtonStyle.primary, row=2)
+    async def website(self, i, button):
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Website dashboard", url=web.login_link(i.guild_id, i.user.id)))
+        note = "" if web.PUBLIC else "\nNo public address is set, so it only opens on the computer running the bot."
+        await i.response.send_message(f"Your personal link. It works once, for 10 minutes. Don't share it.{note}",
+                                      view=view, ephemeral=True)
+
     @discord.ui.button(label="Features & roles", emoji="⚙️")
     async def features(self, i, button):
         await i.response.send_message(embed=dashboard_embed(i.guild_id), view=Dashboard(i.guild_id), ephemeral=True)
@@ -309,12 +318,23 @@ async def dashboard(i: discord.Interaction):
 
 # ---------- Bot ----------
 class FBIBot(commands.Bot):
-    async def setup_hook(self):
-        self.add_dynamic_items(LoaButton)
-        self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
+    website = None
+
+    def add_commands(self):
         for c in (shifts.shift, warrant, loa, builder.say, builder.embed_cmd, dashboard, callsigns.callsign,
                   deploy.deployment, promotions.promotion, promotions.promote, promotions.infract):
             self.tree.add_command(c)
+
+    async def close(self):
+        if self.website:
+            await self.website.cleanup()
+        await super().close()
+
+    async def setup_hook(self):
+        self.add_commands()
+        self.website = await web.start(self)
+        self.add_dynamic_items(LoaButton)
+        self.add_dynamic_items(designs.Control, designs.ControlSelect, builder.Extra, builder.ExtraSelect)
         self.add_dynamic_items(tickets.OpenButton, tickets.OpenSelect, applications.Apply,
                                applications.ApplySelect, applications.Review)
         self.add_view(tickets.CloseView())

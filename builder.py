@@ -120,6 +120,7 @@ class Builder(discord.ui.View):
         self.author, self.channel, self.member = author, channel, member
         self.design = {k: "" for k in designs.FIELDS}
         self.content, self.items, self.mode = "", [], "buttons"
+        self.roles = []  # picked in the ping list
 
     async def interaction_check(self, i):
         return i.user.id == self.author.id
@@ -128,7 +129,8 @@ class Builder(discord.ui.View):
         to = self.member.mention if self.member else self.channel.mention if self.channel else "not chosen"
         names = ", ".join(x["label"] for x in self.items) or "none"
         under = "dropdown" if self.mode == "dropdown" else "buttons"
-        return f"**Embed maker** (send to: {to})\nUnder the message ({under}): {names}\n\n{self.content}"[:2000]
+        ping = " ".join(f"<@&{r}>" for r in self.roles) or "none"
+        return f"**Embed maker** (send to: {to})\nPing: {ping}\nUnder the message ({under}): {names}\n\n{self.content}"[:2000]
 
     def preview(self, guild):
         d = self.design
@@ -149,6 +151,15 @@ class Builder(discord.ui.View):
     async def to_member(self, i, select):
         self.member, self.channel = select.values[0], None
         await self.refresh(i)
+
+    @discord.ui.select(cls=discord.ui.RoleSelect, placeholder="Roles to ping...", min_values=0, max_values=10, row=4)
+    async def to_ping(self, i, select):
+        refused = [r.mention for r in select.values if not pings.allowed(i.user, r.id)]
+        self.roles = [r.id for r in select.values if pings.allowed(i.user, r.id)]
+        await self.refresh(i)
+        if refused:
+            await i.followup.send(f"You can't ping {' '.join(refused)}.", ephemeral=True,
+                                  allowed_mentions=core.NO_PINGS)
 
     async def form(self, i, title, fields, apply):
         async def done(i, v):
@@ -216,12 +227,12 @@ class Builder(discord.ui.View):
             return
         target = self.member or self.channel
         content, out = self.content or None, self.preview(i.guild_id)
-        if not target or not (content or out):
+        if not target or not (content or out or self.roles):
             return await i.response.send_message("Choose where to send it and write something first.", ephemeral=True)
         await i.response.defer(ephemeral=True)
         if self.channel and not self.member:  # roles can't be pinged in a DM
             content = pings.link(i.guild, content)
-            roles = pings.found(content) + getattr(out, "pings", [])
+            roles = self.roles + pings.found(content) + getattr(out, "pings", [])
             out = pings.Out(out, [r for r in roles if pings.allowed(i.user, r)])
         else:
             out = list(out)
