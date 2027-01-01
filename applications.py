@@ -301,7 +301,7 @@ class AppDashboard(AdminView):
         if not c["types"] or not c["channel"]:
             return await i.response.send_message("Choose a review channel and add a position first.", ephemeral=True)
         try:
-            out = with_pictures(c, embed(c))
+            out = with_pictures(c, embed(c), guild=i.guild)
             await i.channel.send(**cards.send(out, panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and permissions.", ephemeral=True)

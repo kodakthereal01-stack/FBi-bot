@@ -367,6 +367,7 @@ def make_bot(members=True):
     intents.members = members  # needed for welcome messages and join roles
     bot = FBIBot(command_prefix="!", intents=intents)
     bot.tree.error(on_error)
+    core.client = bot
     return bot
 
 

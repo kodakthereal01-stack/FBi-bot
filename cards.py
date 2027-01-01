@@ -9,6 +9,7 @@ import discord
 
 import core
 import pics
+import pings
 
 TEXT_LIMIT = 3900  # Discord allows 4000 characters in one container message
 
@@ -104,16 +105,19 @@ def _wanted(out):
 def send(out, view=None, content=None, allowed_mentions=None, controls_inside=True):
     """Keyword arguments for send(), send_message() and followup.send()."""
     kwargs = {"files": pics.files(out)}
-    if _wanted(out):
+    roles, box = getattr(out, "pings", []), _wanted(out)
+    # text in a box can ping (embeds can't), so only the mentions meant as a ping are allowed
+    if box or roles:
+        quiet = allowed_mentions is core.NO_PINGS  # nothing in the content pings, only the message's own roles
+        users = [] if quiet else re.findall(r"<@!?(\d+)>", content or "")
+        meant = [] if quiet else pings.found(content)
+        content = _with_pings(content, roles)
+        allowed_mentions = discord.AllowedMentions(
+            everyone=False, replied_user=False,
+            users=[discord.Object(int(x)) for x in dict.fromkeys(users)],
+            roles=[discord.Object(x) for x in dict.fromkeys(meant + roles)])
+    if box:
         kwargs["view"] = _layout(out, view, content, controls_inside)
-        # text in a box can ping (embeds can't), so only the mentions meant as a ping are allowed
-        if allowed_mentions is not core.NO_PINGS:
-            allowed_mentions = discord.AllowedMentions(
-                everyone=False, replied_user=False,
-                users=[discord.Object(int(x)) for x in dict.fromkeys(re.findall(r"<@!?(\d+)>", content or ""))],
-                roles=[discord.Object(int(x)) for x in dict.fromkeys(re.findall(r"<@&(\d+)>", content or ""))])
-        else:
-            allowed_mentions = core.NO_PINGS
     else:
         kwargs["embeds"] = out
         if view:
@@ -125,6 +129,12 @@ def send(out, view=None, content=None, allowed_mentions=None, controls_inside=Tr
     return kwargs
 
 
+def _with_pings(content, roles):
+    """The content with a line mentioning the roles that aren't in it yet."""
+    line = " ".join(f"<@&{x}>" for x in roles if x not in pings.found(content))
+    return "\n".join(t for t in (line, content) if t) or None
+
+
 def _is_box(message):
     return bool(message) and message.flags.components_v2
 
@@ -133,6 +143,7 @@ def edit(message, out, view=None, content=None, controls_inside=True):
     """Keyword arguments to replace a message. A box can't be turned back into an embed."""
     kwargs = {"attachments": pics.files(out), "view": view}
     if _is_box(message) or _wanted(out):
+        content = _with_pings(content, getattr(out, "pings", []))
         kwargs.update(view=_layout(out, view, content, controls_inside), embeds=[], content=None,
                       allowed_mentions=core.NO_PINGS)
     else:

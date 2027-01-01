@@ -6,6 +6,7 @@ import cards
 import core
 import designs
 import pics
+import pings
 from tickets import STYLES, TextModal
 
 DANGEROUS = discord.Permissions(administrator=True, manage_guild=True, manage_roles=True, manage_channels=True,
@@ -218,6 +219,12 @@ class Builder(discord.ui.View):
         if not target or not (content or out):
             return await i.response.send_message("Choose where to send it and write something first.", ephemeral=True)
         await i.response.defer(ephemeral=True)
+        if self.channel and not self.member:  # roles can't be pinged in a DM
+            content = pings.link(i.guild, content)
+            roles = pings.found(content) + getattr(out, "pings", [])
+            out = pings.Out(out, [r for r in roles if pings.allowed(i.user, r)])
+        else:
+            out = list(out)
         view, nr = None, None
         if self.items:
             nr = core.db_write("INSERT INTO store VALUES(?,?,?)", i.guild_id, f"extra:{i.id}",
@@ -248,8 +255,14 @@ async def say(i: discord.Interaction, text: app_commands.Range[str, 1, 2000], ch
               member: discord.Member = None):
     target = member or channel or i.channel
     await i.response.defer(ephemeral=True)
+    mentions = core.NO_PINGS
+    if not member:
+        text = pings.link(i.guild, text)
+        mentions = discord.AllowedMentions(
+            everyone=False, users=False,
+            roles=[discord.Object(r) for r in dict.fromkeys(pings.found(text)) if pings.allowed(i.user, r)])
     try:
-        await target.send(text, allowed_mentions=core.NO_PINGS)
+        await target.send(text, allowed_mentions=mentions)
     except discord.HTTPException:
         return await i.followup.send("Could not send. Their DMs may be closed, or I lack access there.", ephemeral=True)
     await i.followup.send(f"Sent to {target.mention}", ephemeral=True)
