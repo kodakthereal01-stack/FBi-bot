@@ -104,9 +104,7 @@ async def open_ticket(i, key):
     option = next((o for o in c["options"] if o["id"] == key), None)
     if not enabled(i.guild_id) or not option:
         return await i.response.send_message("This option is not available.", ephemeral=True)
-    staff = i.guild.get_role(c["staff"] or 0)
-    if not staff:
-        return await i.response.send_message("An admin must choose a staff role in /dashboard.", ephemeral=True)
+    staff = i.guild.get_role(c["staff"] or 0)  # without one, only the opener and administrators see the ticket
     for row in db.execute("SELECT channel FROM tickets WHERE guild=? AND user=?", (i.guild_id, i.user.id)).fetchall():
         if i.guild.get_channel(row[0]):
             return await i.response.send_message(f"You already have a ticket: <#{row[0]}>", ephemeral=True)
@@ -118,16 +116,20 @@ async def open_ticket(i, key):
         await i.response.defer(ephemeral=True)
         see = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
                                           attach_files=True)
+        overwrites = {i.guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                      i.user: see, i.guild.me: see}
+        if staff:
+            overwrites[staff] = see
         channel = await i.guild.create_text_channel(
             f"ticket-{i.user.name}", category=i.guild.get_channel(c["category"] or 0),
-            overwrites={i.guild.default_role: discord.PermissionOverwrite(view_channel=False),
-                        i.user: see, staff: see, i.guild.me: see})
+            overwrites=overwrites)
         with db:
             db.execute("INSERT INTO tickets VALUES(?,?,?)", (channel.id, i.guild_id, i.user.id))
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
         import cards
         out = with_pictures(c, e, "inside_banner")
-        await channel.send(**cards.send(out, CloseView(i.guild_id), f"{i.user.mention} {staff.mention}",
+        await channel.send(**cards.send(out, CloseView(i.guild_id),
+                                        f"{i.user.mention} {staff.mention}" if staff else i.user.mention,
                                         discord.AllowedMentions(users=True, roles=True)))
         await i.followup.send(f"Ticket created: {channel.mention}", ephemeral=True)
     finally:
