@@ -12,17 +12,17 @@ PANELS = {"ticket": "Ticket panel", "ticket_inside": "Inside a new ticket", "app
 async def panel(i, which):
     if which == "application":
         c = applications.load(i.guild_id)
-        out = tickets.with_pictures(c, applications.embed(c))
+        out = tickets.with_pictures(c, applications.embed(c), guild=i.guild)
         view = applications.panel_view(c) if c["types"] else None
     else:
         c = tickets.load(i.guild_id)
         if which == "ticket":
-            out = tickets.panel_embeds(c)
+            out = tickets.panel_embeds(c, i.guild)
             view = tickets.panel_view(c) if c["options"] else None
         else:
             label = c["options"][0]["label"] if c["options"] else "Ticket"
             main = discord.Embed(title=label, description=c["welcome"], color=int(c["color"], 16))
-            out = tickets.with_pictures(c, main, "inside_banner")
+            out = tickets.with_pictures(c, main, "inside_banner", i.guild)
             view = tickets.CloseView(i.guild_id)
     await designs.show(i, None, out, view)
 

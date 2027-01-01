@@ -19,6 +19,7 @@ DB_PATH = os.path.join(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or os.path.dirname
 db = sqlite3.connect(DB_PATH)
 db.row_factory = sqlite3.Row
 current = ContextVar("current_settings", default=None)
+client = None  # the running bot, set by bot.make_bot()
 
 
 def db_write(sql, *args):

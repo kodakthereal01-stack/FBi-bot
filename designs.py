@@ -7,6 +7,7 @@ import discord
 import cards
 import core
 import pics
+import pings
 from tickets import STYLES, AdminView, TextModal
 
 FIELDS = ("title", "text", "color", "footer", "banner", "image", "thumbnail")
@@ -113,7 +114,8 @@ def embeds(guild, design, values=None):
     banner, image, thumb = pics.url(banner), pics.url(image), pics.url(thumb)
     if banner:
         out.append(discord.Embed(color=color).set_image(url=banner))
-    title, text = fill(design.get("title"), values)[:256], fill(design.get("text"), values)[:4096]
+    written = pings.link(pings.guild_of(guild), design.get("text"))  # before filling in what members typed
+    title, text = fill(design.get("title"), values)[:256], fill(written, values)[:4096]
     if title or text or image or thumb:
         e = discord.Embed(title=title or None, description=text or None, color=color)
         # with pictures, only a footer written for this message is shown, not the server's default one
@@ -125,7 +127,7 @@ def embeds(guild, design, values=None):
         if thumb:
             e.set_thumbnail(url=thumb)
         out.append(e)
-    return out
+    return pings.Out(out, pings.found(written))
 
 
 def render(guild, key, **values):

@@ -25,6 +25,8 @@ async def send_welcome(member):
     for target in ([channel] if channel else []) + ([member] if c["dm"] else []):
         try:
             out = welcome_embeds(member)
+            if target is member:
+                out = list(out)  # roles can't be pinged in a DM
             await target.send(**cards.send(
                 out, content=member.mention if target is channel else None,
                 allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False)))

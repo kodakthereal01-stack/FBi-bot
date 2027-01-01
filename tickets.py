@@ -40,9 +40,11 @@ def panel_embed(c):
     return discord.Embed(title=c["title"], description=c["description"], color=int(c["color"], 16))
 
 
-def with_pictures(c, main, banner="banner"):
+def with_pictures(c, main, banner="banner", guild=None):
     """A picture above the text is its own embed; the other pictures sit on the main embed."""
     import pics  # pics -> core only, imported late to keep this module first
+    import pings
+    main.description = pings.link(guild, main.description)
     out = []
     if pics.url(c.get(banner)):
         out.append(discord.Embed(color=main.color).set_image(url=pics.url(c[banner])))
@@ -51,11 +53,11 @@ def with_pictures(c, main, banner="banner"):
             main.set_image(url=pics.url(c["image"]))
         if pics.url(c.get("thumbnail")):
             main.set_thumbnail(url=pics.url(c["thumbnail"]))
-    return out + [main]
+    return pings.Out(out + [main], pings.found(main.description))
 
 
-def panel_embeds(c):
-    return with_pictures(c, panel_embed(c))
+def panel_embeds(c, guild=None):
+    return with_pictures(c, panel_embed(c), guild=guild)
 
 
 # ---------- Panel ----------
@@ -127,7 +129,7 @@ async def open_ticket(i, key):
             db.execute("INSERT INTO tickets VALUES(?,?,?)", (channel.id, i.guild_id, i.user.id))
         e = discord.Embed(title=option["label"], description=c["welcome"], color=int(c["color"], 16))
         import cards
-        out = with_pictures(c, e, "inside_banner")
+        out = with_pictures(c, e, "inside_banner", i.guild)
         await channel.send(**cards.send(out, CloseView(i.guild_id),
                                         f"{i.user.mention} {staff.mention}" if staff else i.user.mention,
                                         discord.AllowedMentions(users=True, roles=True)))
@@ -281,7 +283,7 @@ class TicketDashboard(AdminView):
             return await i.response.send_message("Choose a staff role and add an option first.", ephemeral=True)
         try:
             import cards
-            await i.channel.send(**cards.send(panel_embeds(c), panel_view(c)))
+            await i.channel.send(**cards.send(panel_embeds(c, i.guild), panel_view(c)))
         except discord.HTTPException:
             return await i.response.send_message("Could not send. Check emojis and bot permissions.", ephemeral=True)
         await i.response.send_message("Panel sent.", ephemeral=True)
