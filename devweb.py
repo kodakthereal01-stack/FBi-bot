@@ -43,6 +43,9 @@ class Channel:
     async def send(self, **kwargs):
         print(f"[demo] would post in #{self.name}: content={kwargs.get('content')!r}")
 
+    async def create_invite(self, **kwargs):
+        return type("Invite", (), {"url": "https://discord.gg/demo-invite"})
+
 
 class Member:
     def __init__(self, guild):

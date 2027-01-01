@@ -426,6 +426,25 @@ pages.access = ["🔒 Command access", () => {
     saveBar("access", () => a)];
 }];
 
+// ---------- Invites ----------
+const invite = {channel: "", max_age: 604800, max_uses: 0, url: ""};
+pages.invite = ["✉️ Invite people", () => {
+  const ages = [[1800, "30 minutes"], [3600, "1 hour"], [86400, "1 day"], [604800, "7 days"], [0, "Never"]];
+  const link = h("input", {type: "text", readOnly: true, value: invite.url, onfocus: () => link.select()});
+  link.setAttribute("aria-label", "Invite link");
+  return [...head("Invite people", "Make a link that lets people join your server."),
+    card("New invite", h("div.grid", null, channelPick("Channel they land in", invite, "channel"),
+        select("Expires after", invite, "max_age", ages),
+        input("Max uses (0 = no limit)", invite, "max_uses", {type: "number"})),
+      h("button.btn.main", {onclick: async e => {
+        e.target.disabled = true;
+        const r = await api("invite", invite);
+        if (r) { invite.url = r.value; render(); } else e.target.disabled = false;
+      }}, "Create invite")),
+    invite.url ? card("Your invite link", link, h("div.row", {style: "margin-top:10px"},
+      h("button.btn", {onclick: () => navigator.clipboard.writeText(invite.url).then(() => toast("Copied."), () => link.select())}, "Copy"))) : null];
+}];
+
 // ---------- Layout ----------
 function render() {
   const g = S.guild;

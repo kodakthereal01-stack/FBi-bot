@@ -407,6 +407,25 @@ async def change_role(guild, who, action, body):
         raise Invalid("Discord refused it. The bot needs the Manage Roles permission.")
 
 
+# ---------- Invites ----------
+INVITE_LIFE = (1800, 3600, 86400, 604800, 0)  # seconds; 0 never expires
+
+
+async def create_invite(guild, who, body):
+    channel = guild.get_channel(pick(body["channel"], guild.text_channels, "Channel") or 0)
+    if not channel:
+        raise Invalid("Choose a channel.")
+    age, uses = body["max_age"], body["max_uses"]
+    if age not in INVITE_LIFE or uses not in range(101):
+        raise Invalid("Choose how long it lasts, and 0 to 100 uses.")
+    try:
+        invite = await channel.create_invite(max_age=age, max_uses=uses, unique=True,
+                                             reason=f"Website dashboard ({who})")
+    except discord.HTTPException:
+        raise Invalid("Discord refused it. The bot needs the Create Invite permission in that channel.")
+    return invite.url
+
+
 # ---------- Web server ----------
 SAVERS = {"general": save_general, "tickets": save_tickets, "applications": save_applications,
           "shifts": save_shifts, "promotions": save_promotions, "deploy": save_deploy, "welcome": save_welcome}
@@ -468,6 +487,9 @@ def make_app(bot, demo=None):
             if what == "upload":
                 return web.json_response({"value": await upload(request)})
             body = await request.json()
+            if what == "invite":
+                return web.json_response({"value": await create_invite(guild, member, body),
+                                          "message": "Invite created."})
             message = "Saved."
             if what in SAVERS:
                 SAVERS[what](guild, body)
